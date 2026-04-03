@@ -1,0 +1,186 @@
+---
+title: "Installation"
+description: "Detailed installation guide for macOS, Linux, and Windows"
+---
+
+## Prerequisites
+
+- **Bun** v1.1 or later — the JavaScript runtime Claude Code Haha runs on
+- **Git** — to clone the repository
+
+## Install Bun
+
+<Tabs>
+  <Tab title="macOS">
+    **Using the official install script (recommended):**
+
+    ```bash
+    curl -fsSL https://bun.sh/install | bash
+    ```
+
+    **Using Homebrew:**
+
+    ```bash
+    brew install bun
+    ```
+
+    After installation, reopen your terminal so the `bun` binary is on your `PATH`.
+  </Tab>
+  <Tab title="Linux">
+    ```bash
+    curl -fsSL https://bun.sh/install | bash
+    ```
+
+    <Note>
+      Some minimal Linux images (Alpine, slim Debian/Ubuntu) don't include `unzip`, which the Bun installer requires. If you see `unzip is required to install bun`, install it first:
+
+      ```bash
+      # Ubuntu / Debian
+      apt update && apt install -y unzip
+      ```
+    </Note>
+
+    After installation, reopen your terminal or run `source ~/.bashrc` (or `~/.zshrc`) to reload your shell.
+  </Tab>
+  <Tab title="Windows">
+    Open **PowerShell** and run:
+
+    ```powershell
+    powershell -c "irm bun.sh/install.ps1 | iex"
+    ```
+
+    Restart your terminal after installation.
+
+    <Warning>
+      Windows requires [Git for Windows](https://git-scm.com/download/win) to be installed. The project's internal shell execution depends on Git Bash. Without it, tool calls that invoke shell commands will fail.
+    </Warning>
+  </Tab>
+</Tabs>
+
+Verify the installation:
+
+```bash
+bun --version
+```
+
+## Clone the repository
+
+```bash
+git clone https://github.com/NanmiCoder/cc-haha.git
+cd cc-haha
+```
+
+## Install dependencies
+
+```bash
+bun install
+```
+
+Bun reads `package.json` and installs all dependencies into `node_modules`. This typically takes under 30 seconds.
+
+## Verify the installation
+
+Run the help flag to confirm everything is working:
+
+```bash
+./bin/claude-haha --help
+```
+
+You should see a list of available flags and commands. If Bun is not on your `PATH` or the script is not executable, see [Troubleshooting](#troubleshooting) below.
+
+## Windows-specific setup
+
+The `bin/claude-haha` entry script is a Bash script and cannot run directly in cmd or PowerShell. Use one of these two approaches:
+
+**Option 1: Call Bun directly from PowerShell / cmd (recommended)**
+
+```powershell
+# Interactive TUI mode
+bun --env-file=.env ./src/entrypoints/cli.tsx
+
+# Headless mode
+bun --env-file=.env ./src/entrypoints/cli.tsx -p "your prompt here"
+
+# Fallback Recovery CLI
+bun --env-file=.env ./src/localRecoveryCli.ts
+```
+
+**Option 2: Run inside Git Bash**
+
+Open Git Bash and use the same commands as macOS / Linux:
+
+```bash
+./bin/claude-haha
+```
+
+<Note>
+  Some features are not available on Windows: voice input, Computer Use, and sandbox isolation. Core TUI interaction is not affected.
+</Note>
+
+## Upgrading Bun
+
+If you encounter errors about missing built-in modules (such as `Cannot find package 'bundle'`), your Bun version is too old. Upgrade to the latest version:
+
+```bash
+bun upgrade
+```
+
+## Common installation errors
+
+<AccordionGroup>
+  <Accordion title="unzip is required to install bun">
+    The Bun install script needs `unzip` to extract its binary. Install it and retry:
+
+    ```bash
+    # Ubuntu / Debian
+    apt update && apt install -y unzip
+
+    # Alpine
+    apk add unzip
+    ```
+  </Accordion>
+  <Accordion title="Cannot find package 'bundle'">
+    ```
+    error: Cannot find package 'bundle' from '.../cc-haha/src/entrypoints/cli.tsx'
+    ```
+
+    Your Bun version does not support the `bun:bundle` built-in module required by this project. Upgrade Bun:
+
+    ```bash
+    bun upgrade
+    ```
+  </Accordion>
+  <Accordion title="Permission denied: ./bin/claude-haha">
+    The entry script is not marked executable. Fix it with:
+
+    ```bash
+    chmod +x bin/claude-haha
+    ```
+  </Accordion>
+  <Accordion title="bun: command not found">
+    Bun was installed but is not on your `PATH`. Either reopen your terminal, or manually add Bun to your shell profile:
+
+    ```bash
+    # Add to ~/.bashrc or ~/.zshrc
+    export BUN_INSTALL="$HOME/.bun"
+    export PATH="$BUN_INSTALL/bin:$PATH"
+    ```
+
+    Then reload the profile:
+
+    ```bash
+    source ~/.bashrc   # or source ~/.zshrc
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Configure your API key and run your first prompt.
+  </Card>
+  <Card title="Environment variables" icon="key" href="/configuration/environment-variables">
+    Full reference for all supported environment variables.
+  </Card>
+</CardGroup>

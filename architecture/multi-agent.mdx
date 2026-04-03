@@ -1,0 +1,169 @@
+---
+title: "Multi-agent architecture"
+description: "How Claude Code Haha coordinates multiple agents"
+---
+
+Claude Code Haha supports running multiple AI agents in parallel. A **coordinator** agent orchestrates a pool of **worker** agents, each running its own model session with its own tool access and message history. Workers can run concurrently, and their results are delivered back to the coordinator as structured notifications.
+
+<Note>
+  Multi-agent mode requires `CLAUDE_CODE_COORDINATOR_MODE=1` to activate the coordinator. Agent team features also require opting in via `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or the `--agent-teams` CLI flag, and the `tengu_amber_flint` GrowthBook gate must be enabled (used as a killswitch).
+</Note>
+
+## Coordinator mode
+
+The coordinator is an ordinary Claude session with a specialized system prompt injected by `src/coordinator/coordinatorMode.ts`. When `isCoordinatorMode()` returns true, the system prompt tells the model that its role is to orchestrate workers rather than execute tasks directly.
+
+```typescript
+// src/coordinator/coordinatorMode.ts
+export function isCoordinatorMode(): boolean {
+  if (feature('COORDINATOR_MODE')) {
+    return isEnvTruthy(process.env.CLAUDE_CODE_COORDINATOR_MODE)
+  }
+  return false
+}
+```
+
+The coordinator system prompt defines:
+
+- The model's role as an orchestrator that synthesizes results for the user
+- Which tools the coordinator has access to (`AgentTool`, `SendMessageTool`, `TaskStopTool`)
+- What tools workers can use (the standard tool pool minus internal coordinator tools)
+- How task-notification messages look so the coordinator can parse worker results
+- When to continue a worker with `SendMessageTool` versus spawning a new one
+
+### Coordinator tool access
+
+The coordinator's tool pool is restricted. Internal worker-management tools are excluded from worker sessions:
+
+```typescript
+const INTERNAL_WORKER_TOOLS = new Set([
+  TEAM_CREATE_TOOL_NAME,    // TeamCreateTool
+  TEAM_DELETE_TOOL_NAME,    // TeamDeleteTool
+  SEND_MESSAGE_TOOL_NAME,   // SendMessageTool
+  SYNTHETIC_OUTPUT_TOOL_NAME,
+])
+```
+
+Workers receive the full standard tool pool minus these coordinator-only tools.
+
+## AgentTool: spawning sub-agents
+
+`src/tools/AgentTool/AgentTool.tsx` is the mechanism by which one agent spawns another. The coordinator calls `AgentTool` with a prompt, an optional agent type, and optional configuration. The tool:
+
+1. Creates a new agent ID (`createAgentId()`)
+2. Resolves the agent definition (built-in or custom from `~/.claude/agents/`)
+3. Builds a forked message history and system prompt for the sub-agent
+4. Registers the task with the local or remote task manager
+5. Calls `runAgent()` in a separate async context
+6. Streams progress updates back to the TUI while the agent runs
+
+Workers can themselves spawn further sub-agents, creating a tree of agents, though depth is limited by the tool's permission model and the coordinator's instructions.
+
+### Agent types
+
+Agents are defined in `src/tools/AgentTool/built-in/` and can be extended with custom definitions in `~/.claude/agents/`. The general-purpose worker is `GENERAL_PURPOSE_AGENT`. Coordinator mode uses `subagent_type: "worker"` to select the default worker profile.
+
+### Auto-backgrounding
+
+Agents that run longer than 2 minutes (120,000 ms) are automatically moved to a background task tracked by the task management system, freeing the TUI for new input:
+
+```typescript
+// src/tools/AgentTool/AgentTool.tsx
+function getAutoBackgroundMs(): number {
+  if (isEnvTruthy(process.env.CLAUDE_AUTO_BACKGROUND_TASKS) ||
+      getFeatureValue_CACHED_MAY_BE_STALE('tengu_auto_background_agents', false)) {
+    return 120_000
+  }
+  return 0
+}
+```
+
+## Task management
+
+Running agents are tracked as tasks. The task management system provides lifecycle management and progress reporting.
+
+| Tool | Purpose |
+|---|---|
+| `TaskCreateTool` | Register a new async task |
+| `TaskGetTool` | Read the current status and result of a task |
+| `TaskListTool` | List all active and recently completed tasks |
+| `TaskUpdateTool` | Update a task's progress description |
+| `TaskStopTool` | Send a stop signal to a running task |
+| `TaskOutputTool` | Read the live output buffer of a running task |
+
+Tasks are implemented in `src/tasks/LocalAgentTask/` for in-process workers and `src/tasks/RemoteAgentTask/` for workers dispatched to remote execution environments.
+
+## Team-based agent swarms
+
+The coordinator can organize agents into named teams using `TeamCreateTool` and `TeamDeleteTool`. Teams allow the coordinator to group related workers and manage them collectively.
+
+```typescript
+// From coordinatorMode.ts — internal worker tools
+TEAM_CREATE_TOOL_NAME,   // Create a named team
+TEAM_DELETE_TOOL_NAME,   // Dissolve a team
+```
+
+Teams are a higher-level organizational construct on top of individual agent tasks. The coordinator tracks team membership and can address messages to all members of a team.
+
+## SendMessageTool: inter-agent communication
+
+The coordinator uses `SendMessageTool` to continue a worker that has already completed a subtask. Rather than spawning a new agent (which starts with an empty context), `SendMessageTool` delivers a follow-up prompt to an existing agent's session, preserving its loaded file caches and conversation history.
+
+```xml
+<!-- Task notification format delivered to coordinator -->
+<task-notification>
+  <task-id>{agentId}</task-id>
+  <status>completed|failed|killed</status>
+  <summary>Human-readable outcome description</summary>
+  <result>Agent's final text response</result>
+  <usage>
+    <total_tokens>N</total_tokens>
+    <tool_uses>N</tool_uses>
+    <duration_ms>N</duration_ms>
+  </usage>
+</task-notification>
+```
+
+The `<task-id>` value is the agent ID. The coordinator passes it as the `to` parameter of `SendMessageTool` to route the follow-up to the correct worker.
+
+## Scratchpad directory
+
+When the `tengu_scratch` GrowthBook gate is enabled, coordinator mode provides a shared scratchpad directory. Workers can read and write files there without triggering permission prompts. This gives workers a durable, cross-agent knowledge store for intermediate results and shared state.
+
+```typescript
+// src/coordinator/coordinatorMode.ts
+if (scratchpadDir && isScratchpadGateEnabled()) {
+  content += `\n\nScratchpad directory: ${scratchpadDir}\n` +
+    `Workers can read and write here without permission prompts. ` +
+    `Use this for durable cross-worker knowledge.`
+}
+```
+
+## Worktree isolation
+
+Each sub-agent can optionally run in its own git worktree, giving it an isolated working copy of the repository. This allows parallel agents to make conflicting edits without interfering with each other. Worktrees are created by `createAgentWorktree()` and cleaned up after the agent completes.
+
+## Result aggregation
+
+The coordinator does not poll for results. Worker completion is delivered as a `<task-notification>` user-role message injected into the coordinator's conversation. The coordinator's next turn receives all pending notifications and synthesizes them into a response for the user.
+
+<Tip>
+  The coordinator is instructed never to fabricate or predict worker results before they arrive. It launches agents, tells the user what was launched, then waits for notifications.
+</Tip>
+
+## Use cases for multi-agent mode
+
+<AccordionGroup>
+  <Accordion title="Parallel research and implementation">
+    Spawn one agent to research the codebase and another to write tests simultaneously. The coordinator assembles the findings once both complete.
+  </Accordion>
+  <Accordion title="Large refactors across many files">
+    Divide a refactor into file-level subtasks. Each worker handles a subset of files independently, and the coordinator merges the results.
+  </Accordion>
+  <Accordion title="Continuous background tasks">
+    Delegate a long-running job (e.g., processing a large dataset) to a background worker while continuing an interactive session in the foreground.
+  </Accordion>
+  <Accordion title="Skill delegation">
+    The coordinator delegates skill invocations such as `/commit` and `/verify` to workers, which have the Skill tool available. Workers carry out the workflow and report back.
+  </Accordion>
+</AccordionGroup>

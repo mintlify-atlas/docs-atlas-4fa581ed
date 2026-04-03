@@ -1,0 +1,109 @@
+---
+title: "Fixes from the Leaked Source"
+description: "What was broken in the original leaked source and how it was fixed"
+---
+
+The Claude Code source was leaked from the Anthropic npm registry on 2026-03-31. The leaked source **could not run as-is** — multiple issues in the startup path blocked the TUI from ever reaching the chat interface. This page documents each problem and the fix applied in this repository.
+
+## Problem summary
+
+The original source had six distinct blocking issues spanning the entry script, missing resource files, missing native packages, and an incorrect preload default. Any one of them was enough to prevent normal use.
+
+## Fixes table
+
+| Issue | Root cause | Fix |
+|-------|-----------|-----|
+| TUI does not start | The entry script routed no-argument startup to the recovery CLI instead of the full TUI | Restored the full `cli.tsx` entry path |
+| Startup hangs | The `verify` skill imports a missing `.md` file; Bun's text loader hangs indefinitely waiting for it | Added stub `.md` files |
+| `--print` hangs | `filePersistence/types.ts` was missing | Added type stub files |
+| `--print` hangs | `ultraplan/prompt.txt` was missing | Added resource stub files |
+| Enter key does nothing | `modifiers-napi` native package was missing; `isModifierPressed()` threw an exception, interrupting `handleEnter` before `onSubmit` ran | Added try/catch fault tolerance around the native call |
+| Setup was skipped | `preload.ts` automatically set `LOCAL_RECOVERY=1`, which caused the entire initialization sequence to be skipped | Removed the default setting |
+
+## Detailed fix notes
+
+<AccordionGroup>
+
+  <Accordion title="Fix 1: TUI does not start — entry script routing">
+    **File**: `bin/claude-haha`
+
+    The original entry script contained logic that routed no-argument invocations directly to `localRecoveryCli.ts` (the simplified fallback). This meant that running `./bin/claude-haha` without any flags never started the full Ink TUI.
+
+    **Fix**: The entry script now routes all invocations (with or without arguments) to `src/entrypoints/cli.tsx`. The recovery CLI is only used when `CLAUDE_CODE_FORCE_RECOVERY_CLI=1` is set explicitly.
+
+    ```bash
+    # Current bin/claude-haha (simplified)
+    if [[ "${CLAUDE_CODE_FORCE_RECOVERY_CLI:-0}" == "1" ]]; then
+      exec bun --env-file=.env ./src/localRecoveryCli.ts "$@"
+    fi
+
+    exec bun --env-file=.env ./src/entrypoints/cli.tsx "$@"
+    ```
+  </Accordion>
+
+  <Accordion title="Fix 2: Startup hangs — missing .md file in verify skill">
+    **Directory**: `stubs/`
+
+    The `verify` skill used a `import`/`require` statement to load a `.md` file at startup. Bun's built-in text loader resolves these imports synchronously; when the file does not exist, the loader blocks indefinitely rather than throwing an error.
+
+    **Fix**: Stub `.md` files were added to satisfy the import. The stubs contain minimal placeholder content so the loader can resolve the import without hanging.
+
+    This is a Bun-specific behavior — Node.js would throw a `MODULE_NOT_FOUND` error immediately, but Bun's text loader silently waits.
+  </Accordion>
+
+  <Accordion title="Fix 3 & 4: --print hangs — missing filePersistence and ultraplan files">
+    **Files added**:
+    - `filePersistence/types.ts` — TypeScript type definitions used by the file persistence layer
+    - `ultraplan/prompt.txt` — Prompt template resource loaded at startup
+
+    Both files were referenced in the source but absent from the leaked archive. In `--print` (headless) mode the code paths that import these files are reached earlier in the startup sequence, causing the process to hang before producing any output.
+
+    **Fix**: Minimal stub files were added for both. The type stub exports the required TypeScript interfaces; the resource stub contains an empty prompt string.
+  </Accordion>
+
+  <Accordion title="Fix 5: Enter key does nothing — modifiers-napi native package missing">
+    **Location**: `handleEnter` in the TUI input component
+
+    The `modifiers-napi` package is a native Node addon that checks whether modifier keys (Shift, Ctrl, Alt) are physically held down at the time of a keypress. It was not included in the leaked source.
+
+    When `isModifierPressed()` was called and the package was absent, it threw a runtime exception. Because the exception was unhandled inside `handleEnter`, the function exited early — before the call to `onSubmit`. The result: pressing Enter appeared to do nothing.
+
+    **Fix**: A try/catch block was added around the `isModifierPressed()` call. If the native package is unavailable, the call is treated as returning `false` (no modifier pressed) and `handleEnter` continues normally to call `onSubmit`.
+
+    ```typescript
+    // Before (throws if modifiers-napi is missing)
+    const shiftHeld = isModifierPressed('shift');
+
+    // After (fault-tolerant)
+    let shiftHeld = false;
+    try {
+      shiftHeld = isModifierPressed('shift');
+    } catch {
+      // modifiers-napi native package not available; treat as no modifier
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Fix 6: Setup skipped — preload.ts set LOCAL_RECOVERY=1 by default">
+    **File**: `preload.ts`
+
+    The leaked `preload.ts` contained a line that unconditionally set the `LOCAL_RECOVERY` environment variable to `1`. This flag tells the startup sequence to skip all initialization (API key validation, settings loading, OAuth flows, etc.) and jump directly to the recovery CLI.
+
+    Because `preload.ts` is loaded by Bun before any application code runs (via `--preload`), this flag was always set, making it impossible to reach the normal setup flow.
+
+    **Fix**: The `LOCAL_RECOVERY=1` default assignment was removed from `preload.ts`. The variable can still be set externally via `CLAUDE_CODE_FORCE_RECOVERY_CLI=1` in the environment, which triggers recovery mode intentionally.
+
+    The current `preload.ts` only sets non-harmful globals: version strings, build metadata, and the `MACRO` object used throughout the codebase.
+  </Accordion>
+
+</AccordionGroup>
+
+## Related files
+
+| File | Purpose |
+|------|---------|
+| `bin/claude-haha` | Entry script — contains the routing fix (Fix 1) |
+| `preload.ts` | Bun preload — `LOCAL_RECOVERY` default removed (Fix 6) |
+| `stubs/` | Stub files for missing native packages |
+| `src/entrypoints/cli.tsx` | Main CLI entry point routed to by the fixed script |
+| `src/localRecoveryCli.ts` | Recovery CLI — now only activated explicitly |

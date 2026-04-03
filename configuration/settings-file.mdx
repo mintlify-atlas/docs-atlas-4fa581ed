@@ -1,0 +1,96 @@
+---
+title: 'Settings File'
+description: 'Configure Claude Code Haha via ~/.claude/settings.json'
+---
+
+The settings file at `~/.claude/settings.json` is the recommended place to store your configuration when you want it to apply across all projects without committing secrets to a repository.
+
+<Note>
+  **Configuration priority:** Shell environment variables > `.env` file in the project directory > `~/.claude/settings.json`. Values set higher in the chain always win.
+</Note>
+
+## Location
+
+```text
+~/.claude/settings.json
+```
+
+The file is created automatically on first run. If it does not exist yet, create it manually.
+
+## The `env` field
+
+Environment variables placed in the `env` object are applied to every Claude Code Haha session started by your user account, regardless of which project directory you are in.
+
+```json ~/.claude/settings.json
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-ant-xxx",
+    "ANTHROPIC_BASE_URL": "https://api.minimaxi.com/anthropic",
+    "ANTHROPIC_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M2.7-highspeed",
+    "API_TIMEOUT_MS": "3000000",
+    "DISABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}
+```
+
+<Warning>
+  All values in the `env` object must be **strings**. Numbers and booleans must be quoted (e.g., `"1"` not `1`, `"3000000"` not `3000000`).
+</Warning>
+
+## Why use the settings file instead of `.env`?
+
+| | `.env` file | `~/.claude/settings.json` |
+|---|---|---|
+| Scope | Single project directory | All projects for your user |
+| Risk of accidental commit | Yes — `.env` must be in `.gitignore` | No — stored outside any repository |
+| Shared with teammates | Possible if committed | Never |
+| Overrides shell env vars | No | No |
+
+Use the settings file for personal credentials and provider configuration. Use `.env` for project-specific overrides that may vary per repo (e.g., a different model or timeout for a specific project).
+
+## Other available settings
+
+The settings file supports fields beyond `env`. The following table covers the most commonly used ones found in the source:
+
+| Field | Type | Description |
+|---|---|---|
+| `env` | object | Environment variables applied at startup (see above). |
+| `theme` | string | UI colour theme. |
+| `verbose` | boolean | Enable verbose logging output. |
+| `preferredNotifChannel` | string | Notification delivery channel. |
+| `autoCompactEnabled` | boolean | Automatically compact long conversations. |
+| `showTurnDuration` | boolean | Show time taken per turn (e.g., "Cooked for 1m 6s"). |
+| `diffTool` | string | Diff viewer: `"terminal"` or `"auto"` (uses VS Code if available). |
+| `editorMode` | string | Input editor key bindings (e.g., `"emacs"`). |
+| `mcpServers` | object | MCP server definitions (mirrors project-level MCP config). |
+
+<Info>
+  The `env` field in `~/.claude/settings.json` is the same mechanism used by the official Claude Code. Configuration written here is fully compatible with both tools.
+</Info>
+
+## Full example
+
+```json ~/.claude/settings.json
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-ant-xxx",
+    "ANTHROPIC_BASE_URL": "https://api.minimaxi.com/anthropic",
+    "ANTHROPIC_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M2.7-highspeed",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M2.7-highspeed",
+    "API_TIMEOUT_MS": "3000000",
+    "DISABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "theme": "dark",
+  "verbose": false,
+  "autoCompactEnabled": true,
+  "showTurnDuration": true,
+  "diffTool": "auto"
+}
+```

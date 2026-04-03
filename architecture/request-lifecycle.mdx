@@ -1,0 +1,182 @@
+---
+title: "Request lifecycle"
+description: "How a prompt flows through Claude Code Haha"
+---
+
+This page traces the complete path of a single user prompt — from the moment you press Enter in the TUI or pass a `-p` flag, to the moment the final response appears on screen.
+
+## Full lifecycle
+
+<Steps>
+  <Step title="User input captured">
+    In interactive TUI mode, the Ink `REPL.tsx` screen captures keystrokes via React event handlers. The input is buffered and submitted on Enter (via `onSubmit`).
+
+    In headless mode (`--print` / `-p`), the prompt is read directly from the CLI argument or from stdin if `-p` is given without a value:
+
+    ```bash
+    # CLI argument
+    ./bin/claude-haha -p "explain this function"
+
+    # Stdin pipe
+    echo "explain this function" | ./bin/claude-haha -p
+    ```
+
+    The `seedEarlyInput()` utility in `src/utils/earlyInput.ts` captures keystrokes that arrive before the Ink TUI has fully rendered, replaying them once the input box is ready.
+  </Step>
+
+  <Step title="CLI flags parsed">
+    `src/main.tsx` uses Commander.js (`@commander-js/extra-typings`) to declare all flags. By the time the prompt is handled, the following have already been resolved:
+
+    - `--model` / `ANTHROPIC_MODEL` — which model to use
+    - `--permission-mode` — `default`, `acceptEdits`, `bypassPermissions`, or `plan`
+    - `--allowedTools` / `--disallowedTools` — tool access restrictions
+    - `--system-prompt` / `--append-system-prompt` — custom system prompt overrides
+    - `--output-format` — `text`, `json`, or `stream-json` (headless only)
+
+    Environment variable overrides applied by `applyConfigEnvironmentVariables()` are resolved before Commander.js runs.
+  </Step>
+
+  <Step title="Session initialized">
+    `src/setup.ts` runs once per session (not per prompt). It:
+
+    - Finds the git root (`findCanonicalGitRoot()`) and sets the working directory
+    - Assigns a session ID and registers it in bootstrap state
+    - Initializes session memory (`initSessionMemory()`)
+    - Captures hooks configuration snapshot for change detection
+    - Optionally creates a git worktree for the session (`createWorktreeForSession()`)
+    - Loads project and global configs (`getCurrentProjectConfig()`, `getGlobalConfig()`)
+    - Locks the current version (`lockCurrentVersion()`)
+
+    MCP servers are connected in parallel during startup via `getMcpToolsCommandsAndResources()`.
+  </Step>
+
+  <Step title="Context assembled">
+    Before each API call, `src/context.ts` builds two context objects:
+
+    **System context** (`getSystemContext()`) includes:
+    - Current working directory, OS, and shell
+    - Git status and recent diff
+    - Project `CLAUDE.md` file contents
+    - Active skills and their instructions
+    - Coordinator mode directives (if enabled)
+    - Memory from previous sessions
+
+    **User context** (`getUserContext()`) includes:
+    - Global `~/.claude/CLAUDE.md` preferences
+    - User-specific settings from `~/.claude/settings.json`
+
+    These are assembled into the `system` parameter of the Messages API request.
+  </Step>
+
+  <Step title="Request sent to API">
+    The Anthropic SDK client (configured with `ANTHROPIC_BASE_URL` and either `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`) sends the request to the `/v1/messages` endpoint. The request body contains:
+
+    ```json
+    {
+      "model": "claude-sonnet-4-5",
+      "system": [{ "type": "text", "text": "<assembled system prompt>" }],
+      "messages": [
+        { "role": "user", "content": "explain this function" }
+      ],
+      "tools": [
+        { "name": "bash", "description": "...", "input_schema": { ... } },
+        { "name": "str_replace_editor", "description": "...", "input_schema": { ... } }
+      ],
+      "stream": true,
+      "max_tokens": 32000
+    }
+    ```
+
+    The SDK automatically appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so the base URL must point to the API root (e.g., `https://api.minimaxi.com/anthropic`, not `https://api.minimaxi.com/anthropic/v1/messages`).
+  </Step>
+
+  <Step title="Streaming response received">
+    The API response streams back as server-sent events. The SDK emits typed stream events:
+
+    - `content_block_start` — beginning of a text block or tool use block
+    - `content_block_delta` — incremental text or tool input JSON
+    - `content_block_stop` — end of a block
+    - `message_delta` — token usage and stop reason
+
+    Text deltas are rendered to the TUI incrementally as they arrive, so the user sees the response being written in real time.
+  </Step>
+
+  <Step title="Tool calls extracted">
+    When the model emits a `tool_use` content block, the SDK delivers a complete `ToolUseBlock` with `name` and `input` (already parsed from JSON). The query engine collects all tool calls from the response and dispatches them.
+
+    Tool calls within a single turn can run in parallel if they are independent (e.g., multiple `FileReadTool` calls). Tool calls that depend on prior results run sequentially.
+  </Step>
+
+  <Step title="Tools executed">
+    Each tool is executed through a standardized pipeline:
+
+    1. **Permission check** — `tool.checkPermissions()` evaluates allow/deny rules, classifies the command (for `BashTool`), and either auto-approves, auto-denies, or presents a TUI approval prompt.
+    2. **Execution** — `tool.call()` performs the action (file I/O, shell command, HTTP request, etc.).
+    3. **Result rendering** — The tool's UI component renders the result in the TUI (e.g., diff view for file edits, command output for Bash).
+
+    If the user denies a tool call, a synthetic error result is appended so the model knows it was rejected.
+  </Step>
+
+  <Step title="Results fed back for next turn">
+    Tool results are wrapped as `tool_result` blocks in a new `user` message and appended to the conversation. The query engine then calls the API again with the updated message array. This loop continues until the model returns a response with no tool use blocks — the **stop reason** is `end_turn`.
+
+    ```
+    Turn 1: user prompt → model responds with tool_use
+    Turn 2: tool_result → model responds with tool_use
+    Turn 3: tool_result → model responds with text (end_turn)
+    ```
+  </Step>
+
+  <Step title="Final response rendered">
+    The model's final text response is rendered in the TUI by the Ink component tree. In headless mode (`--print`), it is written to stdout in the format selected by `--output-format`:
+
+    - `text` — plain text response
+    - `json` — structured JSON with metadata
+    - `stream-json` — newline-delimited JSON events as they arrive
+  </Step>
+</Steps>
+
+## Authentication flow
+
+<Tabs>
+  <Tab title="API key">
+    Set `ANTHROPIC_API_KEY` in `.env` or `~/.claude/settings.json`. The SDK sends this value in the `x-api-key` header on every request. No OAuth flow is involved.
+
+    ```env
+    ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxx
+    ```
+  </Tab>
+  <Tab title="Auth token">
+    Set `ANTHROPIC_AUTH_TOKEN` instead. The SDK sends this value in the `Authorization: Bearer` header. This is the format used by Claude.ai subscriber tokens and some third-party providers.
+
+    ```env
+    ANTHROPIC_AUTH_TOKEN=sk-ant-xxxxxxxxxxxx
+    ```
+  </Tab>
+  <Tab title="OAuth (Claude.ai)">
+    When configured to use Claude.ai directly, `src/services/oauth/` manages a full OAuth 2.0 PKCE flow. The token is stored in the system keychain (macOS) or a local credential file. Refreshes are handled automatically.
+  </Tab>
+</Tabs>
+
+<Info>
+  Variable priority: shell environment variables override `.env` file values, which override `~/.claude/settings.json` `env` fields.
+</Info>
+
+## Error handling and retry logic
+
+- **Network errors** — The SDK retries transient failures (5xx responses, connection resets) with exponential backoff up to the limit set by `API_TIMEOUT_MS` (default 600,000 ms / 10 minutes).
+- **Rate limits** — 429 responses trigger a retry after the `Retry-After` header delay. The TUI displays a rate-limit message from `src/services/rateLimitMessages.ts`.
+- **Tool errors** — Exceptions thrown inside a tool's `call()` function are caught, formatted as error strings, and returned as `tool_result` blocks with `is_error: true` so the model can recover.
+- **Context length** — When the conversation approaches the model's context window, `src/services/compact/` summarizes older turns and replaces them with a compact boundary marker, preserving the most recent context.
+- **Abort** — Ctrl+C in the TUI or a SIGINT in headless mode raises an `AbortError` that cancels the current API request and any running tool calls cleanly.
+
+## Context management across turns
+
+Each session maintains a single `messages` array that grows with every turn. The query engine passes the full array to the API on each call. When context compaction fires:
+
+1. The oldest turns (before the most recent compact boundary) are summarized by a separate fast-model API call.
+2. The summary is inserted as a `SystemCompactBoundaryMessage`.
+3. The original turns are replaced with the summary, reducing token count.
+4. The session continues with the compacted history.
+
+Context compaction is automatic by default. Set `DISABLE_AUTO_COMPACT=1` to turn it off.

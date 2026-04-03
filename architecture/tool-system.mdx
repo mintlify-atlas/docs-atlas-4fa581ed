@@ -1,0 +1,208 @@
+---
+title: "Tool system"
+description: "How Claude Code Haha's agent tools work"
+---
+
+The tool system is the mechanism by which the model takes actions in the world. When Claude needs to read a file, run a shell command, search the web, or spawn a sub-agent, it emits a tool use block in its response. Claude Code Haha intercepts that block, checks permissions, executes the tool, and returns the result as a `tool_result` message for the next API turn.
+
+Every tool lives in its own directory under `src/tools/`. Each directory contains the tool definition, its Zod input schema, permission logic, and a React/Ink UI component for rendering tool output in the TUI.
+
+## Tool categories
+
+<AccordionGroup>
+
+<Accordion title="File system tools" icon="folder">
+
+These tools give the model direct access to the local filesystem.
+
+| Tool | Purpose |
+|---|---|
+| `FileReadTool` | Read file contents with optional line range |
+| `FileEditTool` | Apply exact string replacements to existing files |
+| `FileWriteTool` | Write or overwrite a file with new content |
+| `GlobTool` | Find files by glob pattern, sorted by modification time |
+| `GrepTool` | Search file contents by regular expression |
+
+`FileReadTool` tracks a file state cache so subsequent reads can detect external changes. `FileEditTool` enforces that `oldString` matches exactly once — ambiguous matches are rejected, requiring the caller to provide more surrounding context.
+
+</Accordion>
+
+<Accordion title="Shell tools" icon="terminal">
+
+Shell tools run commands in the user's environment.
+
+| Tool | Purpose |
+|---|---|
+| `BashTool` | Execute shell commands in a persistent bash session |
+| `PowerShellTool` | Execute PowerShell commands on Windows |
+
+`BashTool` is the most complex tool in the codebase. It includes:
+
+- **Command parsing** via a bash AST (`src/tools/BashTool/bashSecurity.ts`) that detects shell injection patterns
+- **Permission classification** (`bashPermissions.ts`) with allow/ask/deny rule matching
+- **Destructive command warnings** for operations such as `rm -rf`, `git push --force`, and disk-level writes
+- **Sandbox support** (`shouldUseSandbox.ts`) for running commands in an isolated environment
+- **Read-only validation** to enforce `--allowedTools` restrictions
+- **`sed` edit detection** (`sedEditParser.ts`) to intercept common `sed -i` file edits and route them through `FileEditTool` for better permission control
+
+</Accordion>
+
+<Accordion title="Web tools" icon="globe">
+
+Web tools let the model retrieve information from the internet.
+
+| Tool | Purpose |
+|---|---|
+| `WebFetchTool` | Fetch a URL and convert the response to markdown |
+| `WebSearchTool` | Search the web and return structured results |
+
+Both tools respect the `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` environment variable. When set, all outbound network requests from these tools are blocked.
+
+</Accordion>
+
+<Accordion title="Agent tools" icon="robot">
+
+Agent tools enable the model to spawn and manage sub-agents for parallel task execution.
+
+| Tool | Purpose |
+|---|---|
+| `AgentTool` | Spawn a sub-agent with a prompt and optional agent type |
+| `TaskCreateTool` | Create a tracked async task |
+| `TaskGetTool` | Retrieve the status and output of a task |
+| `TaskListTool` | List all active tasks |
+| `TaskUpdateTool` | Update task metadata or progress |
+| `TaskStopTool` | Stop a running task |
+| `TaskOutputTool` | Read the output buffer of a running task |
+
+`AgentTool` is the primary mechanism for multi-agent workflows. It supports local in-process sub-agents and remote agent tasks. See the [multi-agent page](/architecture/multi-agent) for the full coordination model.
+
+</Accordion>
+
+<Accordion title="Communication tools" icon="message-square">
+
+Communication tools allow the model to interact with users and other agents.
+
+| Tool | Purpose |
+|---|---|
+| `TodoWriteTool` | Write structured todo lists visible to the user |
+| `AskUserQuestionTool` | Pause execution and ask the user a clarifying question |
+| `SendMessageTool` | Send a follow-up message to a running sub-agent |
+
+`TodoWriteTool` renders a persistent task list in the TUI so users can track what the model is working on. `SendMessageTool` is used by the coordinator to continue workers that have completed a subtask without spawning a new agent, preserving their loaded context.
+
+</Accordion>
+
+<Accordion title="MCP tools" icon="plug">
+
+MCP tools bridge built-in tool execution with external Model Context Protocol servers.
+
+| Tool | Purpose |
+|---|---|
+| `MCPTool` | Call a tool exposed by a connected MCP server |
+| `ListMcpResourcesTool` | List resources available from MCP servers |
+| `ReadMcpResourceTool` | Read the content of a specific MCP resource |
+| `McpAuthTool` | Handle MCP server authentication flows |
+
+MCP tools are dynamically registered at startup based on the servers configured in `~/.claude/settings.json` or project-level config. Each connected server can expose any number of tools, which are presented to the model alongside built-in tools.
+
+</Accordion>
+
+<Accordion title="Development tools" icon="code">
+
+Development tools support code execution and editor integration.
+
+| Tool | Purpose |
+|---|---|
+| `REPLTool` | Execute code in a persistent REPL session (JavaScript, Python, etc.) |
+| `NotebookEditTool` | Edit Jupyter notebook cells |
+| `LSPTool` | Query language server diagnostics, hover info, and references |
+
+`LSPTool` connects to a language server for the current project, giving the model access to type errors, symbol definitions, and other editor intelligence without running a build.
+
+</Accordion>
+
+<Accordion title="Utility tools" icon="settings">
+
+Utility tools handle scheduling, workflow control, and skill invocation.
+
+| Tool | Purpose |
+|---|---|
+| `SleepTool` | Pause execution for a given number of milliseconds |
+| `ScheduleCronTool` | Schedule a recurring task via cron expression |
+| `SkillTool` | Invoke a named skill workflow |
+| `WorkflowTool` | Execute a structured multi-step workflow |
+| `ToolSearchTool` | Search for available tools by name or description |
+| `TeamCreateTool` | Create a named team of agents |
+| `TeamDeleteTool` | Dissolve a named team |
+| `RemoteTriggerTool` | Trigger a remote automation |
+| `TungstenTool` | Internal experimental tool |
+| `BriefTool` | Produce a concise summary of a conversation or document |
+| `EnterPlanModeTool` / `ExitPlanModeV2Tool` | Toggle plan mode, where the model proposes before acting |
+| `EnterWorktreeTool` / `ExitWorktreeTool` | Switch into or out of a git worktree context (enabled when worktree mode is active) |
+
+</Accordion>
+
+</AccordionGroup>
+
+## Tool registration
+
+Tools are assembled by `src/tools.ts` at startup. The `getTools()` function returns the full tool pool for the main agent. Sub-agents receive a filtered pool via `assembleToolPool()` in `AgentTool.tsx`, which respects the `--allowedTools` and `--disallowedTools` CLI flags as well as coordinator-mode restrictions.
+
+```typescript
+// src/tools.ts (simplified)
+export function getTools(): Tools {
+  return [
+    BashTool,
+    FileReadTool,
+    FileEditTool,
+    FileWriteTool,
+    GlobTool,
+    GrepTool,
+    WebFetchTool,
+    WebSearchTool,
+    AgentTool,
+    TodoWriteTool,
+    // … and all other registered tools
+  ]
+}
+```
+
+## Tool input format
+
+Every tool defines its input schema with [Zod v4](https://zod.dev). The schema is compiled to a JSON Schema object and sent to the Anthropic API in the `tools` array of each request. The model fills in the fields and the SDK deserializes the JSON back to a typed object before the tool's `call()` function receives it.
+
+```typescript
+// Example: FileReadTool input schema
+const inputSchema = z.object({
+  filePath: z.string().describe('Absolute path to the file to read'),
+  offset:   z.number().optional().describe('Line number to start from (1-indexed)'),
+  limit:    z.number().optional().describe('Maximum number of lines to return'),
+})
+```
+
+## Tool output format
+
+Each tool returns a `ToolResult` object containing either a string (text output) or a structured content array (text and images). The result is wrapped in a `tool_result` user message and appended to the conversation before the next API call.
+
+## Permission model
+
+Claude Code Haha applies a layered permission system before executing any tool call:
+
+<Steps>
+  <Step title="Static allow/deny rules">
+    Rules in `~/.claude/settings.json` under `permissions.allow` and `permissions.deny` are checked first. For `BashTool`, rules are matched against the command prefix using a shell-aware parser.
+  </Step>
+  <Step title="Tool-specific classification">
+    `BashTool` runs a classifier (`bashClassifier.ts`) that categorizes commands as read-only, write, network, or destructive. The result determines whether to auto-allow, auto-deny, or prompt the user.
+  </Step>
+  <Step title="Interactive approval">
+    When no static rule matches and the classifier returns `ask`, the TUI presents an approval prompt. The user can allow once, allow always, or deny.
+  </Step>
+  <Step title="Permission mode override">
+    The `--dangerously-skip-permissions` flag bypasses all approval prompts. The `--allowedTools` / `--disallowedTools` flags restrict which tools can be called at all.
+  </Step>
+</Steps>
+
+<Warning>
+  `--dangerously-skip-permissions` removes all interactive approval gates. Only use it in sandboxed or fully trusted environments.
+</Warning>

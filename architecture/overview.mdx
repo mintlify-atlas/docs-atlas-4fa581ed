@@ -1,0 +1,139 @@
+---
+title: "Architecture overview"
+description: "High-level architecture of Claude Code Haha"
+---
+
+Claude Code Haha is a full-stack terminal application built on Bun, TypeScript, and React/Ink. It re-implements the official Claude Code architecture: a React-rendered TUI that drives a streaming Anthropic API client, dispatches tool calls, and supports multi-agent orchestration via a coordinator mode.
+
+## Architecture diagrams
+
+The repository ships eight architecture diagrams in the `docs/` directory that map the major subsystems:
+
+- **Overall architecture** (`docs/01-overall-architecture.png`) — top-level component map
+- **Request lifecycle** (`docs/02-request-lifecycle.png`) — prompt-to-response flow
+- **Tool system** (`docs/03-tool-system.png`) — how tools are dispatched and executed
+- **Multi-agent** (`docs/04-multi-agent.png`) — coordinator/worker model
+- **Terminal UI** (`docs/05-terminal-ui.png`) — Ink component tree and rendering
+- **Permissions and security** (`docs/06-permission-security.png`) — allow/deny rule evaluation
+- **Services layer** (`docs/07-services-layer.png`) — API, MCP, OAuth, and other services
+- **State and data flow** (`docs/08-state-data-flow.png`) — session state and message array management
+
+See the sub-pages in this section for written explanations of each subsystem.
+
+## Main components
+
+### Entry points
+
+`src/entrypoints/cli.tsx` is the bootstrap entry. It handles fast paths (`--version`, `--dump-system-prompt`) with zero heavy imports, then delegates to `src/main.tsx` for all real work. `main.tsx` wires Commander.js argument parsing, initializes services, builds the system and user context, and hands off to the Ink TUI or headless mode.
+
+`src/localRecoveryCli.ts` is the fallback readline-based interface used when the full TUI cannot start. It is activated by `CLAUDE_CODE_FORCE_RECOVERY_CLI=1`.
+
+### TUI layer
+
+The terminal UI is built with React and [Ink](https://github.com/vadimdemedes/ink), which renders React component trees into ANSI terminal output. The main REPL screen lives in `src/screens/REPL.tsx`. Supporting components are in `src/components/`, and the Ink rendering engine utilities are in `src/ink/`.
+
+### Tool system
+
+`src/tools/` contains every action the model can take: reading and writing files, running shell commands, searching the web, spawning sub-agents, and more. Each tool is a self-contained directory with a typed input schema, a permission check, and a renderer for its TUI output. See the [tool system page](/architecture/tool-system) for a full breakdown.
+
+### Service layer
+
+`src/services/` provides infrastructure shared across the application:
+
+- `services/api/` — Anthropic SDK client, streaming, file uploads, bootstrap data
+- `services/mcp/` — Model Context Protocol client and server registry
+- `services/oauth/` — OAuth flow for Claude.ai authentication
+- `services/analytics/` — GrowthBook feature flags and event logging
+- `services/lsp/` — Language Server Protocol integration
+- `services/SessionMemory/` — persistent session memory
+- `services/compact/` — context compaction (summarization when context grows large)
+
+### Command system
+
+`src/commands/` implements slash commands such as `/commit`, `/review`, `/plan`, and `/model`. Commands are registered at startup and available in the TUI input box. Skills can contribute additional commands via `src/skills/`.
+
+### Skills system
+
+`src/skills/` provides a plugin-like mechanism for bundled and user-defined prompt workflows. Skills are loaded at startup and exposed through the `SkillTool`, allowing the model to invoke named skill workflows as part of a response.
+
+### MCP integration
+
+`src/services/mcp/` manages connections to Model Context Protocol servers. MCP tools are dynamically registered alongside built-in tools so the model can call them transparently. Resources exposed by MCP servers are accessible via `ListMcpResourcesTool` and `ReadMcpResourceTool`.
+
+### Coordinator mode
+
+`src/coordinator/coordinatorMode.ts` implements a special orchestration mode activated by `CLAUDE_CODE_COORDINATOR_MODE=1`. In this mode the model acts as a coordinator that spawns and directs worker sub-agents via `AgentTool` and `SendMessageTool` rather than executing tasks itself. See the [multi-agent page](/architecture/multi-agent) for details.
+
+## Project structure
+
+```text
+bin/claude-haha               # Shell entry script
+preload.ts                    # Bun preload — sets MACRO globals
+.env.example                  # Environment variable template
+src/
+├── entrypoints/
+│   ├── cli.tsx               # Bootstrap entry point
+│   ├── init.ts               # Telemetry and plugin initialization
+│   └── mcp.ts                # MCP server entry point
+├── main.tsx                  # Commander.js wiring + Ink TUI launch
+├── localRecoveryCli.ts       # Fallback readline CLI
+├── setup.ts                  # Session initialization (git root, session ID, worktree)
+├── screens/
+│   └── REPL.tsx              # Main interactive REPL screen
+├── ink/                      # Ink rendering engine helpers
+├── components/               # Shared UI components
+├── tools/                    # Agent tools (Bash, Edit, Grep, Agent, MCP, …)
+├── commands/                 # Slash commands (/commit, /review, /plan, …)
+├── skills/                   # Skill system (bundled + user-defined)
+├── services/
+│   ├── api/                  # Anthropic SDK client and streaming
+│   ├── mcp/                  # MCP client and server registry
+│   ├── oauth/                # OAuth authentication
+│   ├── lsp/                  # Language Server Protocol
+│   ├── analytics/            # Feature flags and telemetry
+│   ├── SessionMemory/        # Persistent session memory
+│   └── compact/              # Context compaction
+├── coordinator/              # Coordinator (multi-agent orchestration)
+├── tasks/                    # Async agent task tracking
+├── hooks/                    # React hooks
+├── bootstrap/                # Global state (session ID, CWD, model)
+├── constants/                # Prompts, tool lists, OAuth config
+├── context/                  # System context and user context builders
+├── utils/                    # Utility functions (auth, config, git, …)
+└── types/                    # Shared TypeScript types
+```
+
+## Technology stack
+
+| Category | Technology |
+|---|---|
+| Runtime | [Bun](https://bun.sh) — fast TypeScript execution, native `.env` loading, built-in bundler |
+| Language | TypeScript (strict mode) |
+| Terminal UI | React 18 + [Ink](https://github.com/vadimdemedes/ink) — ANSI terminal rendering via React |
+| CLI parsing | [Commander.js](https://github.com/tj/commander.js) (`@commander-js/extra-typings`) |
+| API client | Anthropic SDK — streaming Messages API, tool use, prompt caching |
+| Tool protocol | Model Context Protocol (MCP) — dynamic external tool and resource servers |
+| Editor integration | Language Server Protocol (LSP) — diagnostics and code intelligence |
+| Schema validation | [Zod v4](https://zod.dev) — tool input schemas and configuration |
+| Feature flags | GrowthBook — A/B gates and dead-code elimination via `bun:bundle` `feature()` |
+
+## Data flow
+
+At runtime, data flows through four main stages:
+
+1. **Input capture** — The Ink TUI or `--print` flag delivers a user message. Commander.js has already parsed CLI flags and applied environment overrides.
+2. **Context assembly** — `context.ts` builds the system prompt (environment details, project `CLAUDE.md` files, skill instructions, coordinator directives) and the user message array.
+3. **API round-trip** — The Anthropic SDK sends the messages to the configured endpoint. The response streams back as server-sent events: text deltas and tool use blocks.
+4. **Tool dispatch and loop** — Tool calls are extracted, permission-checked, and executed. Results are appended to the message array as `tool_result` blocks, and the loop continues until the model returns a final text response with no pending tool calls.
+
+<CardGroup cols={3}>
+  <Card title="Tool system" icon="wrench" href="/architecture/tool-system">
+    How tools are defined, registered, and called.
+  </Card>
+  <Card title="Multi-agent" icon="users" href="/architecture/multi-agent">
+    Coordinator mode, AgentTool, and worker swarms.
+  </Card>
+  <Card title="Request lifecycle" icon="arrow-right-arrow-left" href="/architecture/request-lifecycle">
+    Full prompt-to-response flow step by step.
+  </Card>
+</CardGroup>

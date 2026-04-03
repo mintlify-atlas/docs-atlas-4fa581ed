@@ -1,97 +1,83 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Claude Code Haha"
+description: "A locally runnable version of Claude Code with support for any Anthropic-compatible API endpoint."
 ---
 
-## Setting up
+Claude Code Haha is a repaired, locally runnable build of the Claude Code source — the same full Ink TUI experience, now working with any Anthropic-compatible API endpoint including MiniMax, OpenRouter, and any model via a LiteLLM proxy.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get up and running in under 5 minutes with your preferred API provider.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Detailed installation instructions for macOS, Linux, and Windows.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Configuration" icon="sliders" href="/configuration/environment-variables">
+    Configure API keys, models, endpoints, and timeouts.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Third-Party Models" icon="robot" href="/configuration/third-party-models">
+    Use OpenAI, DeepSeek, Ollama, and other models via LiteLLM proxy.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is Claude Code Haha?
 
-Everything you need to create world-class documentation.
+The original leaked Claude Code source cannot run as-is. This repository fixes multiple blocking issues in the startup path — missing stubs, broken keyboard handling, skipped initialization — so the **full Ink TUI** works locally.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={2}>
+  <Card title="TUI Mode" icon="terminal" href="/usage/tui-mode">
+    Full interactive terminal interface with the complete Claude Code experience.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Headless Mode" icon="code" href="/usage/headless-mode">
+    Run single prompts or pipe input for scripts and CI pipelines.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Slash Commands" icon="slash" href="/usage/slash-commands">
+    100+ built-in commands: /commit, /review, /plan, /model, and more.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="MCP Servers" icon="plug" href="/usage/mcp-servers">
+    Connect external tools and data sources via Model Context Protocol.
   </Card>
-</Columns>
+</CardGroup>
 
-## Need inspiration?
+## Key features
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+- **Full Ink TUI** — identical interactive interface to official Claude Code
+- **Any Anthropic-compatible API** — MiniMax, OpenRouter, AWS Bedrock, and more
+- **Third-party models** — OpenAI, DeepSeek, Ollama via LiteLLM protocol translation
+- **Headless `--print` mode** — single-shot queries for scripts and CI
+- **MCP server support** — extend with external tools and resources
+- **Fallback Recovery CLI** — simplified readline mode when TUI has issues
+- **Bun runtime** — fast startup and native TypeScript execution
+
+## Getting started
+
+<Steps>
+  <Step title="Install Bun">
+    Install the [Bun](https://bun.sh) runtime if you don't have it already.
+    ```bash
+    curl -fsSL https://bun.sh/install | bash
+    ```
+  </Step>
+  <Step title="Clone and install dependencies">
+    ```bash
+    git clone https://github.com/NanmiCoder/cc-haha.git
+    cd cc-haha
+    bun install
+    ```
+  </Step>
+  <Step title="Configure your API key">
+    ```bash
+    cp .env.example .env
+    # Edit .env with your API key and endpoint
+    ```
+  </Step>
+  <Step title="Start Claude Code Haha">
+    ```bash
+    ./bin/claude-haha
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  This project is based on Claude Code source leaked from the Anthropic npm registry on 2026-03-31. All original source code copyrights belong to [Anthropic](https://www.anthropic.com). It is provided for learning and research purposes only.
+</Note>

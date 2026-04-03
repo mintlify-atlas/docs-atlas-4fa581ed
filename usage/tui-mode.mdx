@@ -1,0 +1,76 @@
+---
+title: "TUI Mode"
+description: "Using the full interactive terminal interface"
+---
+
+TUI mode is the default way to run Claude Code Haha. It launches a full Ink-based React terminal interface — the same interactive REPL experience as the official Claude Code — rendered directly in your terminal using Ink's React renderer.
+
+## Starting TUI mode
+
+<Tabs>
+  <Tab title="macOS / Linux">
+    ```bash
+    ./bin/claude-haha
+    ```
+  </Tab>
+  <Tab title="Windows (PowerShell / cmd)">
+    ```powershell
+    bun --env-file=.env ./src/entrypoints/cli.tsx
+    ```
+  </Tab>
+  <Tab title="Windows (Git Bash)">
+    ```bash
+    ./bin/claude-haha
+    ```
+  </Tab>
+</Tabs>
+
+The entry script at `bin/claude-haha` reads your `.env` file automatically and passes all arguments through to `src/entrypoints/cli.tsx`.
+
+## The interface
+
+Once launched, you see the REPL screen (`src/screens/REPL.tsx`). It has three main areas:
+
+- **Output area** — the conversation history, rendered above the input. Each assistant message streams in as tokens arrive, with tool calls and their results shown inline.
+- **Input area** — a multi-line text field at the bottom where you type your prompt.
+- **Status line** — shows the current model, session token usage, and any active tool permissions.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|-----|--------|
+| `Enter` | Submit your message |
+| `Shift+Enter` | Insert a newline (multi-line input) |
+| `/` | Open the slash command picker |
+| `Esc` | Cancel the current in-progress response |
+| `Ctrl+C` | Exit the session |
+
+<Note>
+The Enter key fix is one of the key patches in this repository. The upstream leaked source was missing the `modifiers-napi` native package, which caused `isModifierPressed()` to throw, interrupting `handleEnter` before `onSubmit` could fire. This project wraps the call in a try/catch so Enter always works.
+</Note>
+
+## Multi-turn conversations
+
+TUI mode maintains the full conversation context across turns. You can reference earlier messages, ask follow-up questions, and request revisions without re-explaining the context. The session persists until you exit.
+
+To start a fresh session without history, use `/clear`.
+
+To resume a previous session, use `/resume` and pick from the session list.
+
+## Slash commands
+
+Type `/` at any point to open the built-in command picker. The picker shows all available slash commands with descriptions. See [Slash Commands](/usage/slash-commands) for the full list.
+
+## Recovery CLI fallback
+
+If the Ink TUI fails to render (for example, in minimal terminals or headless CI environments), you can force the simplified readline-based fallback:
+
+```bash
+CLAUDE_CODE_FORCE_RECOVERY_CLI=1 ./bin/claude-haha
+```
+
+The recovery CLI (`src/localRecoveryCli.ts`) provides the same API access through a plain `readline` REPL with no Ink rendering. It supports the same flags (`--print`, `--model`, `--system-prompt`, `--output-format`) and environment variables.
+
+<Warning>
+Some features — voice input, Computer Use, and sandbox isolation — are not available on Windows regardless of the mode used. Core TUI interaction is unaffected.
+</Warning>

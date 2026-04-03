@@ -1,80 +1,153 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quick start"
+description: "Get Claude Code Haha running in under 5 minutes"
 ---
 
-## Get started in three steps
+<Steps>
+  <Step title="Install Bun">
+    Claude Code Haha requires the [Bun](https://bun.sh) JavaScript runtime. If you already have Bun installed, skip to the next step.
 
-Get your documentation site running locally and make your first customization.
+    <CodeGroup>
 
-### Step 1: Set up your local environment
+    ```bash macOS / Linux
+    curl -fsSL https://bun.sh/install | bash
+    ```
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash macOS (Homebrew)
+    brew install bun
+    ```
 
-### Step 2: Deploy your changes
+    ```powershell Windows (PowerShell)
+    powershell -c "irm bun.sh/install.ps1 | iex"
+    ```
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    </CodeGroup>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    After installation, reopen your terminal and verify:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash
+    bun --version
+    ```
+  </Step>
 
-### Step 3: Go live
+  <Step title="Clone the repo and install dependencies">
+    ```bash
+    git clone https://github.com/NanmiCoder/cc-haha.git
+    cd cc-haha
+    bun install
+    ```
+  </Step>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+  <Step title="Configure environment variables">
+    Copy the example file:
+
+    ```bash
+    cp .env.example .env
+    ```
+
+    Open `.env` and fill in your API credentials. Choose the block that matches your provider:
+
+    <CodeGroup>
+
+    ```env MiniMax
+    # MiniMax — direct Anthropic-compatible endpoint
+    ANTHROPIC_AUTH_TOKEN=your_minimax_token_here
+    ANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic
+    ANTHROPIC_MODEL=MiniMax-M2.7-highspeed
+    ANTHROPIC_DEFAULT_SONNET_MODEL=MiniMax-M2.7-highspeed
+    ANTHROPIC_DEFAULT_HAIKU_MODEL=MiniMax-M2.7-highspeed
+    ANTHROPIC_DEFAULT_OPUS_MODEL=MiniMax-M2.7-highspeed
+    API_TIMEOUT_MS=3000000
+    DISABLE_TELEMETRY=1
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    ```
+
+    ```env OpenRouter
+    # OpenRouter — direct Anthropic-compatible endpoint
+    ANTHROPIC_AUTH_TOKEN=sk-or-v1-your_key_here
+    ANTHROPIC_BASE_URL=https://openrouter.ai/api/v1
+    ANTHROPIC_MODEL=openai/gpt-4o
+    ANTHROPIC_DEFAULT_SONNET_MODEL=openai/gpt-4o
+    ANTHROPIC_DEFAULT_HAIKU_MODEL=openai/gpt-4o-mini
+    ANTHROPIC_DEFAULT_OPUS_MODEL=openai/gpt-4o
+    DISABLE_TELEMETRY=1
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    ```
+
+    ```env Anthropic (official)
+    # Official Anthropic API
+    ANTHROPIC_API_KEY=sk-ant-your_key_here
+    DISABLE_TELEMETRY=1
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    ```
+
+    </CodeGroup>
+
+    <Tip>
+      You can also set environment variables in `~/.claude/settings.json` under the `env` key instead of using a `.env` file. This matches the official Claude Code configuration format:
+
+      ```json
+      {
+        "env": {
+          "ANTHROPIC_AUTH_TOKEN": "sk-xxx",
+          "ANTHROPIC_BASE_URL": "https://api.minimaxi.com/anthropic",
+          "ANTHROPIC_MODEL": "MiniMax-M2.7-highspeed"
+        }
+      }
+      ```
+
+      Priority order: shell environment variables > `.env` file > `~/.claude/settings.json`.
+    </Tip>
+  </Step>
+
+  <Step title="Start the TUI">
+    ```bash
+    ./bin/claude-haha
+    ```
+
+    This launches the full interactive Ink TUI. You'll see a REPL prompt where you can type messages to the model.
+
+    To see all available flags:
+
+    ```bash
+    ./bin/claude-haha --help
+    ```
+  </Step>
+
+  <Step title="Try your first prompt">
+    In the TUI, type a message and press **Enter** to send it:
+
+    ```
+    > explain what this project does in one sentence
+    ```
+
+    You can also run a single prompt without the TUI using headless mode:
+
+    ```bash
+    ./bin/claude-haha -p "explain what this project does in one sentence"
+    ```
+
+    Or pipe input directly:
+
+    ```bash
+    echo "summarize this file" | ./bin/claude-haha -p
+    ```
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Installation" icon="download" href="/installation">
+    Detailed platform-specific installation guide with troubleshooting for common errors.
+  </Card>
+  <Card title="Environment variables" icon="key" href="/configuration/environment-variables">
+    Full reference for all configuration variables and their defaults.
+  </Card>
+  <Card title="Third-party models" icon="robot" href="/configuration/third-party-models">
+    Use OpenAI, DeepSeek, Ollama, and other non-Anthropic models via LiteLLM.
+  </Card>
+  <Card title="Headless mode" icon="code" href="/usage/headless-mode">
+    Use `--print` for scripting, CI pipelines, and piped input.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

@@ -1,0 +1,240 @@
+---
+title: 'Third-Party Models'
+description: 'Use OpenAI, DeepSeek, Ollama, and other models via LiteLLM proxy'
+---
+
+Claude Code Haha communicates with LLMs using the Anthropic Messages API protocol. Services that natively speak that protocol work with a simple `.env` change. Services that only speak OpenAI's API require a protocol translation proxy.
+
+## How it works
+
+```text
+claude-code-haha ──Anthropic protocol──▶ LiteLLM Proxy ──OpenAI protocol──▶ Target Model API
+                                          (translation)
+```
+
+Claude Code Haha sends Anthropic Messages API requests. LiteLLM receives them, translates them to OpenAI Chat Completions format, and forwards them to the target model. The response path is reversed.
+
+## Option 1: LiteLLM Proxy (recommended)
+
+[LiteLLM](https://github.com/BerriAI/litellm) is a unified proxy gateway supporting 100+ LLMs, with native support for receiving Anthropic protocol requests and forwarding them as OpenAI requests.
+
+<Steps>
+  <Step title="Install LiteLLM">
+    ```bash
+    pip install 'litellm[proxy]'
+    ```
+  </Step>
+
+  <Step title="Create litellm_config.yaml">
+    Create a `litellm_config.yaml` file. Choose the tab for your model provider, or use the multi-model example to define several models you can switch between.
+
+    <Warning>
+      `drop_params: true` is required. Claude Code Haha sends Anthropic-specific parameters such as `thinking` and `cache_control` that the OpenAI API does not accept. Without this setting, all requests will fail.
+    </Warning>
+
+    <CodeGroup>
+
+    ```yaml OpenAI
+    model_list:
+      - model_name: gpt-4o
+        litellm_params:
+          model: openai/gpt-4o
+          api_key: os.environ/OPENAI_API_KEY
+
+    litellm_settings:
+      drop_params: true
+    ```
+
+    ```yaml DeepSeek
+    model_list:
+      - model_name: deepseek-chat
+        litellm_params:
+          model: deepseek/deepseek-chat
+          api_key: os.environ/DEEPSEEK_API_KEY
+          api_base: https://api.deepseek.com
+
+    litellm_settings:
+      drop_params: true
+    ```
+
+    ```yaml Ollama (local)
+    model_list:
+      - model_name: llama3
+        litellm_params:
+          model: ollama/llama3
+          api_base: http://localhost:11434
+
+    litellm_settings:
+      drop_params: true
+    ```
+
+    ```yaml Multiple models
+    model_list:
+      - model_name: gpt-4o
+        litellm_params:
+          model: openai/gpt-4o
+          api_key: os.environ/OPENAI_API_KEY
+
+      - model_name: deepseek-chat
+        litellm_params:
+          model: deepseek/deepseek-chat
+          api_key: os.environ/DEEPSEEK_API_KEY
+          api_base: https://api.deepseek.com
+
+      - model_name: llama3
+        litellm_params:
+          model: ollama/llama3
+          api_base: http://localhost:11434
+
+    litellm_settings:
+      drop_params: true
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Start the proxy">
+    Export your target provider's API key, then start the proxy on port 4000:
+
+    ```bash
+    export OPENAI_API_KEY=sk-xxx
+    # or
+    export DEEPSEEK_API_KEY=sk-xxx
+
+    litellm --config litellm_config.yaml --port 4000
+    ```
+
+    The proxy listens on `http://localhost:4000` and exposes an Anthropic-compatible `/v1/messages` endpoint.
+  </Step>
+
+  <Step title="Configure Claude Code Haha">
+    Point Claude Code Haha at the proxy. Use whichever configuration method you prefer:
+
+    <Tabs>
+      <Tab title=".env file">
+        ```env .env
+        ANTHROPIC_AUTH_TOKEN=sk-anything
+        ANTHROPIC_BASE_URL=http://localhost:4000
+        ANTHROPIC_MODEL=gpt-4o
+        ANTHROPIC_DEFAULT_SONNET_MODEL=gpt-4o
+        ANTHROPIC_DEFAULT_HAIKU_MODEL=gpt-4o
+        ANTHROPIC_DEFAULT_OPUS_MODEL=gpt-4o
+        API_TIMEOUT_MS=3000000
+        DISABLE_TELEMETRY=1
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+        ```
+      </Tab>
+      <Tab title="~/.claude/settings.json">
+        ```json ~/.claude/settings.json
+        {
+          "env": {
+            "ANTHROPIC_AUTH_TOKEN": "sk-anything",
+            "ANTHROPIC_BASE_URL": "http://localhost:4000",
+            "ANTHROPIC_MODEL": "gpt-4o",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": "gpt-4o",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL": "gpt-4o",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL": "gpt-4o",
+            "API_TIMEOUT_MS": "3000000",
+            "DISABLE_TELEMETRY": "1",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+          }
+        }
+        ```
+      </Tab>
+    </Tabs>
+
+    <Note>
+      The `ANTHROPIC_AUTH_TOKEN` value can be any non-empty string when using LiteLLM. LiteLLM authenticates to the upstream provider using its own configured API key, not this value — unless you have set a `master_key` in LiteLLM's configuration.
+    </Note>
+  </Step>
+
+  <Step title="Start Claude Code Haha">
+    ```bash
+    ./bin/claude-haha
+    ```
+
+    If everything is configured correctly, the normal chat interface appears and requests are handled by your target model.
+  </Step>
+</Steps>
+
+## Option 2: Direct Anthropic-compatible services
+
+Some providers natively implement the Anthropic Messages API, so no proxy is required. Set `ANTHROPIC_BASE_URL` to point at their endpoint and use their auth token.
+
+<CodeGroup>
+
+```env OpenRouter
+ANTHROPIC_AUTH_TOKEN=sk-or-v1-xxx
+ANTHROPIC_BASE_URL=https://openrouter.ai/api/v1
+ANTHROPIC_MODEL=openai/gpt-4o
+ANTHROPIC_DEFAULT_SONNET_MODEL=openai/gpt-4o
+ANTHROPIC_DEFAULT_HAIKU_MODEL=openai/gpt-4o-mini
+ANTHROPIC_DEFAULT_OPUS_MODEL=openai/gpt-4o
+DISABLE_TELEMETRY=1
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+```
+
+```env MiniMax
+ANTHROPIC_AUTH_TOKEN=your_token_here
+ANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic
+ANTHROPIC_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_SONNET_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_HAIKU_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_OPUS_MODEL=MiniMax-M2.7-highspeed
+API_TIMEOUT_MS=3000000
+DISABLE_TELEMETRY=1
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+```
+
+</CodeGroup>
+
+## Option 3: Community proxy tools
+
+The community has built several lightweight proxy tools specifically targeting Claude Code compatibility:
+
+| Tool | Description |
+|---|---|
+| **a2o** | Anthropic → OpenAI single binary, zero dependencies |
+| **Empero Proxy** | Full Anthropic Messages API to OpenAI translation |
+| **Alma** | Client with a built-in OpenAI → Anthropic proxy |
+| **Chutes** | Docker container supporting 60+ open-source models |
+
+## Known limitations
+
+<AccordionGroup>
+  <Accordion title="drop_params: true is required for LiteLLM">
+    Claude Code Haha sends Anthropic-specific parameters including `thinking` (Extended Thinking) and `cache_control` (Prompt Caching) on every request. The OpenAI API rejects unknown parameters, so all requests will fail unless `drop_params: true` is set in `litellm_settings`. This is not optional.
+  </Accordion>
+
+  <Accordion title="Extended Thinking is unavailable">
+    Anthropic's Extended Thinking is a proprietary capability not supported by any third-party model. It is silently disabled when using a non-Anthropic endpoint.
+  </Accordion>
+
+  <Accordion title="Prompt Caching is unavailable">
+    The `cache_control` parameter is Anthropic-specific. It is silently dropped by LiteLLM's `drop_params` mechanism, so it will not cause errors, but prompt caching will not function.
+  </Accordion>
+
+  <Accordion title="Tool calling compatibility">
+    Claude Code Haha relies heavily on tool calling (`tool_use`). LiteLLM translates Anthropic's `tool_use` format to OpenAI's `function_calling` format automatically. This works in most cases, but complex tool calls may have edge-case compatibility issues. If you encounter problems, try a more capable model such as GPT-4o.
+  </Accordion>
+
+  <Accordion title="Local models require strong capabilities">
+    Claude Code Haha's system prompts and tool use patterns require a highly capable model. Small local models (e.g., Llama 3 8B) frequently fail to handle tool calling correctly. Use larger models such as Llama 3 70B+ or Qwen 72B+ for reliable results.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+**LiteLLM returns `/v1/responses` not found**
+
+Some OpenAI-compatible services only expose `/v1/chat/completions`. Add the following to your `litellm_config.yaml`:
+
+```yaml
+litellm_settings:
+  use_chat_completions_url_for_anthropic_messages: true
+  drop_params: true
+```
+
+**`undefined is not an object (evaluating 'usage.input_tokens')`**
+
+`ANTHROPIC_BASE_URL` is pointing to an endpoint that returns HTML or a non-Anthropic JSON response. The SDK appends `/v1/messages` to the base URL automatically — verify the URL does not already include that path segment and that the endpoint actually implements the Anthropic Messages API.

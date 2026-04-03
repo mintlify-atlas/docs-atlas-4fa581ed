@@ -1,0 +1,86 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Claude Code Haha",
+  "projectDescription": "A locally runnable version of Claude Code repaired from the leaked source, supporting any Anthropic-compatible API endpoint including MiniMax, OpenRouter, and OpenAI models via LiteLLM proxy.",
+  "theme": "luma",
+  "primaryColor": "#bf3b41",
+  "lightColor": "#f7ecd7",
+  "darkColor": "#090908",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment-variables",
+              "configuration/settings-file",
+              "configuration/third-party-models"
+            ]
+          },
+          {
+            "group": "Usage",
+            "pages": [
+              "usage/tui-mode",
+              "usage/headless-mode",
+              "usage/slash-commands",
+              "usage/mcp-servers",
+              "usage/skills"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/tool-system",
+              "architecture/multi-agent",
+              "architecture/request-lifecycle"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "troubleshooting/faq",
+              "troubleshooting/fixes-from-leaked-source",
+              "troubleshooting/windows"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Full Ink TUI interactive interface matching official Claude Code",
+    "Headless --print mode for scripts and CI pipelines",
+    "Support for any Anthropic-compatible API endpoint (MiniMax, OpenRouter, etc.)",
+    "Third-party model support via LiteLLM proxy (OpenAI, DeepSeek, Ollama)",
+    "MCP server, plugin, and Skills support",
+    "Fallback Recovery CLI mode for when TUI fails",
+    "100+ slash commands (/commit, /review, /plan, etc.)",
+    "Multi-agent architecture with parallel task execution",
+    "Bun runtime for fast startup and execution"
+  ],
+  "publicApiSurface": [
+    "claude-haha (CLI entry point)",
+    "claude-haha -p \"prompt\" (headless/print mode)",
+    "claude-haha --help (show all options)",
+    "CLAUDE_CODE_FORCE_RECOVERY_CLI=1 (fallback mode)",
+    "ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN (authentication)",
+    "ANTHROPIC_BASE_URL (custom API endpoint)",
+    "ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_SONNET_MODEL / ANTHROPIC_DEFAULT_HAIKU_MODEL / ANTHROPIC_DEFAULT_OPUS_MODEL (model configuration)",
+    "API_TIMEOUT_MS (request timeout)",
+    "DISABLE_TELEMETRY (disable telemetry)",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC (disable non-essential requests)",
+    "~/.claude/settings.json env field (settings file configuration)",
+    "/commit /review /plan /model /mcp /skills slash commands"
+  ]
+}

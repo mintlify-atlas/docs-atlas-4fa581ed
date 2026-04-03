@@ -1,0 +1,149 @@
+---
+title: "Slash Commands"
+description: "Built-in slash commands for common development tasks"
+---
+
+Slash commands are shortcuts that trigger specific behaviors directly from the TUI input area. Type `/` to open the command picker and see all available commands with their descriptions. Commands can also be typed directly: `/commit`, `/review`, etc.
+
+There are over 100 built-in commands covering code review, planning, configuration, session management, and more.
+
+## Command categories
+
+<CardGroup cols={2}>
+  <Card title="Code & Review" icon="code">
+    `/commit`, `/review`, `/diff`, `/security-review`, `/autofix-pr`, `/rename`, `/passes`
+  </Card>
+  <Card title="Planning" icon="list-check">
+    `/plan`, `/ultraplan`, `/effort`, `/compact`, `/summary`, `/tasks`, `/advisor`
+  </Card>
+  <Card title="Model & Config" icon="sliders">
+    `/model`, `/config`, `/theme`, `/output-style`, `/color`, `/env`, `/permissions`
+  </Card>
+  <Card title="Sessions" icon="clock-rotate-left">
+    `/resume`, `/session`, `/clear`, `/exit`, `/rewind`, `/export`, `/backfill-sessions`
+  </Card>
+  <Card title="MCP & Plugins" icon="plug">
+    `/mcp`, `/plugin`, `/install`, `/reload-plugins`, `/skills`
+  </Card>
+  <Card title="Tools & Utilities" icon="wrench">
+    `/cost`, `/usage`, `/stats`, `/doctor`, `/version`, `/help`, `/keybindings`, `/hooks`
+  </Card>
+</CardGroup>
+
+## Code & review
+
+| Command | Description |
+|---------|-------------|
+| `/commit` | Stage changes and generate a commit message, then commit |
+| `/commit-push-pr` | Commit, push, and open a pull request in one step |
+| `/review` | Review the current diff or specified files for issues |
+| `/security-review` | Run a security-focused code review |
+| `/diff` | Show and explain the current git diff |
+| `/autofix-pr` | Automatically fix issues in an open pull request |
+| `/pr_comments` | Fetch and display comments from a pull request |
+| `/rename` | Rename a symbol across the codebase |
+| `/passes` | Run multi-pass review and improvement on changed files |
+| `/branch` | Create or switch git branches |
+| `/issue` | Create or view GitHub issues |
+| `/tag` | Create a git tag |
+
+## Planning
+
+| Command | Description |
+|---------|-------------|
+| `/plan` | Generate a structured plan for a task before executing it |
+| `/ultraplan` | Extended planning mode with deeper research and breakdown |
+| `/effort` | Set the effort level for the current or next task |
+| `/compact` | Summarize and compact the conversation to save context |
+| `/summary` | Produce a summary of the current session or a topic |
+| `/tasks` | View and manage the current task list |
+| `/advisor` | Enable the advisor mode for step-by-step guidance |
+| `/insights` | Show insights and observations from the current session |
+| `/brief` | Generate a brief of the current conversation |
+
+## Model & configuration
+
+| Command | Description |
+|---------|-------------|
+| `/model` | View or change the active model |
+| `/config` | Open or edit the settings file |
+| `/theme` | Change the TUI color theme |
+| `/output-style` | Switch between response formats (e.g. verbose, concise) |
+| `/color` | Configure color output settings |
+| `/env` | View or set environment variables for the session |
+| `/permissions` | View and manage tool permission rules |
+| `/privacy-settings` | View or update privacy and telemetry settings |
+| `/rate-limit-options` | Configure API rate limit behavior |
+| `/sandbox-toggle` | Toggle sandbox isolation for tool execution |
+| `/mock-limits` | Simulate rate limit responses for testing |
+
+## Sessions
+
+| Command | Description |
+|---------|-------------|
+| `/resume` | Resume a previous session from the session list |
+| `/session` | View current session metadata |
+| `/clear` | Clear the conversation history and start fresh |
+| `/exit` | Exit the TUI |
+| `/rewind` | Rewind the conversation to a previous point |
+| `/export` | Export the current conversation to a file |
+| `/backfill-sessions` | Import older session transcripts into session storage |
+| `/share` | Share a session transcript |
+| `/copy` | Copy the last response to the clipboard |
+
+## MCP & plugins
+
+| Command | Description |
+|---------|-------------|
+| `/mcp` | Add, remove, or list MCP server connections |
+| `/plugin` | Manage installed plugins |
+| `/install` | Install a plugin from a registry or local path |
+| `/reload-plugins` | Reload all plugins without restarting |
+| `/skills` | List and manage available skills |
+
+## Tools & utilities
+
+| Command | Description |
+|---------|-------------|
+| `/cost` | Show the token cost of the current session |
+| `/usage` | Display detailed usage statistics |
+| `/stats` | Show session and model statistics |
+| `/extra-usage` | Show extended usage breakdown |
+| `/doctor` | Run diagnostics and check the environment |
+| `/version` | Print the current version |
+| `/help` | Show available commands and usage |
+| `/keybindings` | View and customize keyboard shortcuts |
+| `/hooks` | Manage session lifecycle hooks |
+| `/debug-tool-call` | Debug the last tool call and its arguments |
+| `/heapdump` | Write a heap snapshot for memory debugging |
+| `/perf-issue` | Report a performance issue |
+| `/feedback` | Send feedback about the current session |
+| `/release-notes` | View the changelog for the current version |
+
+## Other notable commands
+
+| Command | Description |
+|---------|-------------|
+| `/init` | Initialize a new project with a `CLAUDE.md` configuration |
+| `/memory` | View and edit the persistent memory store |
+| `/context` | View context files loaded from the current directory |
+| `/files` | List files known to the current session |
+| `/add-dir` | Add an additional directory to the session context |
+| `/login` / `/logout` | Manage authentication credentials |
+| `/voice` | Enable voice input (macOS / Linux only) |
+| `/desktop` | Launch the desktop integration |
+| `/ide` | Connect to an IDE extension |
+| `/mobile` | Set up mobile companion integration |
+| `/onboarding` | Re-run the first-run onboarding flow |
+| `/good-claude` | Positive feedback signal for the model |
+| `/vim` | Toggle Vim keybindings |
+| `/statusline` | Configure the status line display |
+| `/stickers` | Sticker collection easter egg |
+| `/btw` | Quick note insertion into the conversation |
+| `/buddy` | Pair programming companion mode |
+| `/fast` | Switch to fast/haiku model tier for speed |
+| `/teleport` | Reconnect to a remote session |
+
+<Tip>
+Skills registered via `/skills` also appear in the command picker and can be invoked with `/skill-name` just like built-in commands.
+</Tip>

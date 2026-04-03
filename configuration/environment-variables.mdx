@@ -1,0 +1,109 @@
+---
+title: 'Environment Variables'
+description: 'All supported environment variables for configuring Claude Code Haha'
+---
+
+<Note>
+  **Configuration priority:** Environment variables set in your shell always take precedence, followed by the `.env` file in your project directory, followed by the `env` field in `~/.claude/settings.json`.
+</Note>
+
+## Complete example
+
+```env .env
+# Authentication — set one of the two options below
+ANTHROPIC_API_KEY=sk-ant-xxx
+# ANTHROPIC_AUTH_TOKEN=sk-ant-xxx
+
+# API endpoint (optional — defaults to Anthropic)
+ANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic
+
+# Model configuration
+ANTHROPIC_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_SONNET_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_HAIKU_MODEL=MiniMax-M2.7-highspeed
+ANTHROPIC_DEFAULT_OPUS_MODEL=MiniMax-M2.7-highspeed
+
+# Request timeout in milliseconds (default: 600000 = 10 min)
+API_TIMEOUT_MS=3000000
+
+# Privacy — recommended for non-Anthropic endpoints
+DISABLE_TELEMETRY=1
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+```
+
+## Authentication
+
+Exactly one of the two authentication variables must be set. They differ only in which HTTP header carries the credential.
+
+<ParamField path="env.ANTHROPIC_API_KEY" type="string">
+  API key sent via the `x-api-key` request header. This is the standard header used by the official Anthropic SDK. Use this when your provider expects the key in `x-api-key`.
+</ParamField>
+
+<ParamField path="env.ANTHROPIC_AUTH_TOKEN" type="string">
+  Auth token sent via the `Authorization: Bearer` request header. Most third-party providers and the LiteLLM proxy accept this format. When using a proxy such as LiteLLM, this value can be any non-empty string unless the proxy enforces a `master_key`.
+</ParamField>
+
+## API endpoint and model
+
+<ParamField path="env.ANTHROPIC_BASE_URL" type="string">
+  Custom API base URL. The Anthropic SDK automatically appends `/v1/messages`, so the value must be the URL **before** that path segment. Defaults to the official Anthropic endpoint when unset.
+
+  ```env
+  # Correct
+  ANTHROPIC_BASE_URL=https://openrouter.ai/api/v1
+
+  # Incorrect — the SDK appends /v1/messages, producing .../anthropic/v1/messages
+  # which OpenRouter does not support (returns HTML)
+  ANTHROPIC_BASE_URL=https://openrouter.ai/anthropic
+  ```
+</ParamField>
+
+<ParamField path="env.ANTHROPIC_MODEL" type="string">
+  Default model used for new conversations. When unset, the built-in default applies (typically `claude-sonnet-4-5`).
+</ParamField>
+
+<ParamField path="env.ANTHROPIC_DEFAULT_SONNET_MODEL" type="string">
+  Maps the internal "Sonnet-tier" model slot to a specific model name. Claude Code Haha selects models by tier internally; setting this variable redirects Sonnet-tier calls to your chosen model.
+</ParamField>
+
+<ParamField path="env.ANTHROPIC_DEFAULT_HAIKU_MODEL" type="string">
+  Maps the internal "Haiku-tier" model slot (used for lightweight tasks such as summarisation and short completions) to a specific model name.
+</ParamField>
+
+<ParamField path="env.ANTHROPIC_DEFAULT_OPUS_MODEL" type="string">
+  Maps the internal "Opus-tier" model slot to a specific model name.
+</ParamField>
+
+## Timeout
+
+<ParamField path="env.API_TIMEOUT_MS" type="number" default="600000">
+  Maximum time in milliseconds to wait for a single API response before aborting. The default of `600000` (10 minutes) suits most interactive sessions. For slow third-party providers or very long completions, raise this value (e.g., `3000000` for 50 minutes).
+</ParamField>
+
+## Privacy and traffic
+
+<ParamField path="env.DISABLE_TELEMETRY" type="string">
+  Set to `1` to disable usage telemetry. Recommended when using non-Anthropic API endpoints that do not have an agreement to receive telemetry data.
+
+  ```env
+  DISABLE_TELEMETRY=1
+  ```
+</ParamField>
+
+<ParamField path="env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" type="string">
+  Set to `1` to disable all non-essential outbound requests (changelog fetches, update checks, etc.). Pair with `DISABLE_TELEMETRY=1` for a fully offline-capable setup.
+
+  ```env
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  ```
+</ParamField>
+
+## Recovery and debugging
+
+<ParamField path="env.CLAUDE_CODE_FORCE_RECOVERY_CLI" type="string">
+  Set to `1` to bypass the full Ink TUI and launch the simplified readline-based Recovery CLI instead. Use this when the TUI fails to render correctly in your terminal environment.
+
+  ```bash
+  CLAUDE_CODE_FORCE_RECOVERY_CLI=1 ./bin/claude-haha
+  ```
+</ParamField>

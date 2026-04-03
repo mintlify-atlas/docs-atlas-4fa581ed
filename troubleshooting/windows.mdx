@@ -1,0 +1,103 @@
+---
+title: "Windows Setup"
+description: "Special setup requirements and limitations for Windows users"
+---
+
+Claude Code Haha works on Windows, but requires a few extra steps compared to macOS and Linux. The entry script (`bin/claude-haha`) is a Bash script and cannot run directly in cmd or PowerShell.
+
+## Prerequisites
+
+<Warning>
+  [Git for Windows](https://git-scm.com/download/win) must be installed before you start. The project's internal shell execution — tool calls that run Bash commands against your codebase — depends on Git Bash being available on the system PATH. Without it, agent tools such as Bash, Grep, and Find will fail at runtime even if the TUI starts correctly.
+</Warning>
+
+Install Git for Windows from [git-scm.com/download/win](https://git-scm.com/download/win). Use the default installer options; they add Git Bash to the PATH automatically.
+
+## Running on Windows
+
+Choose the method that fits your workflow:
+
+<Tabs>
+  <Tab title="Option 1: PowerShell or cmd (recommended)">
+    Call Bun directly, bypassing the Bash entry script entirely. This works in any Windows terminal.
+
+    **Interactive TUI mode** (full Ink interface):
+    ```powershell
+    bun --env-file=.env ./src/entrypoints/cli.tsx
+    ```
+
+    **Headless mode** (single prompt, no TUI):
+    ```powershell
+    bun --env-file=.env ./src/entrypoints/cli.tsx -p "your prompt here"
+    ```
+
+    **Recovery CLI** (simplified readline fallback):
+    ```powershell
+    bun --env-file=.env ./src/localRecoveryCli.ts
+    ```
+
+    <Tip>
+      Create a PowerShell script or batch file wrapping the `bun` command so you can launch Claude Code Haha with a single command, similar to `./bin/claude-haha` on Unix.
+    </Tip>
+  </Tab>
+  <Tab title="Option 2: Git Bash">
+    Open a Git Bash terminal (right-click in Explorer → **Git Bash Here**, or launch it from the Start menu). Once inside Git Bash, usage is identical to macOS and Linux:
+
+    ```bash
+    # Interactive TUI mode
+    ./bin/claude-haha
+
+    # Headless mode
+    ./bin/claude-haha -p "your prompt here"
+
+    # Pipe input
+    echo "explain this code" | ./bin/claude-haha -p
+
+    # Show all options
+    ./bin/claude-haha --help
+    ```
+  </Tab>
+</Tabs>
+
+## Windows limitations
+
+<Note>
+  The following features are unavailable on Windows. This does not affect core TUI interaction or the agent's ability to read, edit, and run code.
+
+  - **Voice input** — not available
+  - **Computer Use** — not available
+  - **Sandbox isolation** — not available
+  - **Some native package features** — native Node addons may not build or install correctly on Windows; the project includes stubs for known missing packages
+</Note>
+
+## Troubleshooting Windows-specific issues
+
+**`./bin/claude-haha` is not recognized**
+
+The entry script is a Bash script. It will not run in cmd or PowerShell. Use Option 1 (call Bun directly) or Option 2 (run inside Git Bash).
+
+**Agent tool calls fail with "bash not found" or similar**
+
+Git Bash is not on the PATH. Reinstall Git for Windows and make sure the installer option **"Git from the command line and also from 3rd-party software"** is selected. Then restart your terminal.
+
+**`bun` is not recognized**
+
+Bun was not added to the PATH after installation, or you have not restarted your terminal. Run the Bun installer again:
+
+```powershell
+powershell -c "irm bun.sh/install.ps1 | iex"
+```
+
+Then close and reopen your terminal and verify:
+
+```powershell
+bun --version
+```
+
+**TUI renders incorrectly or has display artifacts**
+
+The Ink TUI renders best in [Windows Terminal](https://aka.ms/terminal). If you are using the legacy `conhost.exe` console (the default cmd/PowerShell window on older Windows versions), upgrade to Windows Terminal for correct Unicode and color rendering.
+
+**Enter key does not respond**
+
+This is a known issue in the original leaked source caused by the missing `modifiers-napi` native package. Claude Code Haha fixes this with try/catch fault tolerance. If you are running an unpatched copy of the source, see [Fixes from the Leaked Source](/troubleshooting/fixes-from-leaked-source) for details.

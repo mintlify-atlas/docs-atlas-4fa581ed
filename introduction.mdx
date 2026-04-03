@@ -1,0 +1,98 @@
+---
+title: "Introduction"
+description: "What Claude Code Haha is and how it works"
+---
+
+Claude Code Haha is a repaired, locally runnable build of the Claude Code source code leaked from the Anthropic npm registry on 2026-03-31. The original leaked source cannot run as-is. This repository fixes multiple blocking issues in the startup path so the full Ink TUI interactive interface works locally with any Anthropic-compatible API endpoint.
+
+<Warning>
+  This project is based on Claude Code source leaked from the Anthropic npm registry on 2026-03-31. All original source code copyrights belong to [Anthropic](https://www.anthropic.com). It is provided for learning and research purposes only.
+</Warning>
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Full Ink TUI" icon="terminal">
+    The complete interactive terminal interface, identical to official Claude Code. Run in your terminal with full keyboard navigation and streaming output.
+  </Card>
+  <Card title="Headless mode" icon="code">
+    Use `--print` (`-p`) for single-shot prompts in scripts and CI pipelines. Supports piped input.
+  </Card>
+  <Card title="Any API endpoint" icon="plug">
+    Point `ANTHROPIC_BASE_URL` at MiniMax, OpenRouter, AWS Bedrock, or any Anthropic-compatible endpoint. Non-Anthropic models work via a LiteLLM proxy.
+  </Card>
+  <Card title="MCP support" icon="puzzle-piece">
+    Connect external tools and data sources via the Model Context Protocol. Supports MCP servers, plugins, and the Skills system.
+  </Card>
+  <Card title="Fallback recovery CLI" icon="life-ring">
+    A simplified readline-based interaction mode for when the full TUI has issues. Activate with `CLAUDE_CODE_FORCE_RECOVERY_CLI=1`.
+  </Card>
+  <Card title="Bun runtime" icon="bolt">
+    Runs on [Bun](https://bun.sh) for fast startup and native TypeScript execution without a separate compile step.
+  </Card>
+</CardGroup>
+
+## Tech stack
+
+| Category | Technology |
+|---|---|
+| Runtime | [Bun](https://bun.sh) |
+| Language | TypeScript |
+| Terminal UI | React + [Ink](https://github.com/vadimdemedes/ink) |
+| CLI parsing | Commander.js |
+| API | Anthropic SDK (`@anthropic-ai/sdk`) |
+| Protocols | MCP (`@modelcontextprotocol/sdk`), LSP (`vscode-languageserver-types`) |
+
+## Architecture overview
+
+Claude Code Haha is structured as a layered CLI application:
+
+- **Entry** — `bin/claude-haha` is a Bash script that invokes Bun with the `.env` file loaded. On start it routes to either the full TUI (`src/entrypoints/cli.tsx`) or the fallback Recovery CLI (`src/localRecoveryCli.ts`).
+- **CLI parsing** — `src/main.tsx` uses Commander.js to parse flags (`--print`, `--model`, etc.) and launches the appropriate mode.
+- **TUI** — `src/screens/REPL.tsx` renders the interactive REPL using React and Ink, a terminal rendering engine for React components.
+- **Agent tools** — `src/tools/` contains the tool implementations (Bash, file editing, grep, etc.) that the model calls during a session.
+- **Services** — `src/services/` handles API communication, MCP connections, OAuth, and other infrastructure concerns.
+
+For detailed diagrams see the [Architecture](/architecture/overview) section.
+
+<Info>
+  The architecture diagrams — overall architecture, request lifecycle, tool system, multi-agent, terminal UI, permissions, services layer, and state/data flow — are covered in depth in the [Architecture](/architecture/overview) section.
+</Info>
+
+## Project structure
+
+```text
+bin/claude-haha            # Entry script (Bash, loads .env and invokes Bun)
+preload.ts                 # Bun preload (sets MACRO globals)
+bunfig.toml                # Bun configuration (registers preload)
+.env.example               # Environment variable template
+src/
+├── entrypoints/cli.tsx    # Main CLI entry point
+├── main.tsx               # Main TUI logic (Commander.js + React/Ink)
+├── localRecoveryCli.ts    # Fallback Recovery CLI
+├── setup.ts               # Startup initialization
+├── screens/REPL.tsx       # Interactive REPL screen
+├── ink/                   # Ink terminal rendering engine
+├── components/            # UI components
+├── tools/                 # Agent tools (Bash, Edit, Grep, etc.)
+├── commands/              # Slash commands (/commit, /review, etc.)
+├── skills/                # Skill system
+├── services/              # Service layer (API, MCP, OAuth, etc.)
+├── hooks/                 # React hooks
+└── utils/                 # Utility functions
+```
+
+## What was fixed
+
+The leaked source could not run directly. This repository fixes six blocking issues:
+
+| Issue | Root cause | Fix applied |
+|---|---|---|
+| TUI does not start | Entry script routed no-argument startup to the Recovery CLI | Restored the full `cli.tsx` entry path |
+| Startup hangs | `verify` skill imports a missing `.md` file; Bun's text loader hangs indefinitely | Added stub `.md` files |
+| `--print` hangs | `filePersistence/types.ts` was missing | Added type stub files |
+| `--print` hangs | `ultraplan/prompt.txt` was missing | Added resource stub files |
+| Enter key does nothing | `modifiers-napi` native package missing; `isModifierPressed()` throws, interrupting `handleEnter` before `onSubmit` runs | Added try/catch fault tolerance |
+| Setup was skipped | `preload.ts` automatically set `LOCAL_RECOVERY=1`, bypassing all initialization | Removed the default setting |
+
+See [Fixes from leaked source](/troubleshooting/fixes-from-leaked-source) for the full breakdown.

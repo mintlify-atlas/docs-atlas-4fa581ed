@@ -1,0 +1,150 @@
+---
+title: "Frequently Asked Questions"
+description: "Common questions and answers about Claude Code Haha"
+---
+
+<AccordionGroup>
+
+  <Accordion title='Error: undefined is not an object (evaluating "usage.input_tokens")'>
+    **Cause**: `ANTHROPIC_BASE_URL` is misconfigured. The API endpoint is returning HTML or another non-JSON format instead of a valid Anthropic protocol response.
+
+    Claude Code Haha uses the **Anthropic Messages API protocol**. `ANTHROPIC_BASE_URL` must point to an endpoint compatible with Anthropic's `/v1/messages` interface. The Anthropic SDK automatically appends `/v1/messages` to the base URL.
+
+    | Provider | Correct base URL |
+    |----------|-----------------|
+    | MiniMax | `https://api.minimaxi.com/anthropic` |
+    | OpenRouter | `https://openrouter.ai/api/v1` |
+    | OpenRouter (wrong) | `https://openrouter.ai/anthropic` — returns HTML |
+
+    If your model provider only supports the OpenAI protocol, you need a proxy such as LiteLLM for protocol translation. See the [Third-Party Models](/configuration/third-party-models) guide.
+  </Accordion>
+
+  <Accordion title='Error: Cannot find package "bundle"'>
+    ```
+    error: Cannot find package 'bundle' from '.../claude-code-haha/src/entrypoints/cli.tsx'
+    ```
+
+    **Cause**: Your Bun version is too old and does not support the `bun:bundle` built-in module required by this project.
+
+    **Fix**: Upgrade Bun to the latest version:
+
+    ```bash
+    bun upgrade
+    ```
+  </Accordion>
+
+  <Accordion title="How do I use OpenAI, DeepSeek, Ollama, or other non-Anthropic models?">
+    Claude Code Haha only supports the Anthropic Messages API protocol. If your model provider does not natively support this protocol, you need a proxy such as [LiteLLM](https://github.com/BerriAI/litellm) to translate between OpenAI and Anthropic formats.
+
+    See the [Third-Party Models](/configuration/third-party-models) guide for step-by-step setup instructions, including ready-to-use LiteLLM configurations for OpenAI, DeepSeek, and Ollama.
+  </Accordion>
+
+  <Accordion title="LiteLLM proxy returns a /v1/responses not found error">
+    Some OpenAI-compatible services only expose `/v1/chat/completions` and do not implement `/v1/responses`. Add the following setting to your `litellm_config.yaml`:
+
+    ```yaml
+    litellm_settings:
+      use_chat_completions_url_for_anthropic_messages: true
+    ```
+
+    Restart the proxy after saving the change.
+  </Accordion>
+
+  <Accordion title="What is the difference between ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN?">
+    Both variables authenticate requests to the API endpoint, but they use different HTTP headers:
+
+    | Variable | HTTP header sent |
+    |----------|-----------------|
+    | `ANTHROPIC_API_KEY` | `x-api-key: <value>` |
+    | `ANTHROPIC_AUTH_TOKEN` | `Authorization: Bearer <value>` |
+
+    You only need to set one. LiteLLM proxy accepts Bearer Token format by default, so `ANTHROPIC_AUTH_TOKEN` is recommended when using LiteLLM. When using a LiteLLM proxy without a configured `master_key`, the value of `ANTHROPIC_AUTH_TOKEN` can be any non-empty string.
+  </Accordion>
+
+  <Accordion title="Can I configure multiple models and switch between them?">
+    Yes. Define multiple `model_name` entries in your `litellm_config.yaml`:
+
+    ```yaml
+    model_list:
+      - model_name: gpt-4o
+        litellm_params:
+          model: openai/gpt-4o
+          api_key: os.environ/OPENAI_API_KEY
+
+      - model_name: deepseek-chat
+        litellm_params:
+          model: deepseek/deepseek-chat
+          api_key: os.environ/DEEPSEEK_API_KEY
+          api_base: https://api.deepseek.com
+
+    litellm_settings:
+      drop_params: true
+    ```
+
+    Switch models by changing the `ANTHROPIC_MODEL` (and the `ANTHROPIC_DEFAULT_*` model variables) in your `.env` file or `~/.claude/settings.json` to match one of the `model_name` values defined above.
+  </Accordion>
+
+  <Accordion title="Local Ollama models don't work well — responses are garbled or tool calls fail">
+    Claude Code Haha sends complex system prompts and makes heavy use of tool calling. Smaller models often cannot handle this reliably.
+
+    **Fix**: Use a larger model. Recommended minimum sizes:
+    - **Llama 3**: 70B or larger
+    - **Qwen**: 72B or larger
+
+    Smaller models may fail to follow the tool calling format correctly, which causes garbled output or silent failures.
+  </Accordion>
+
+  <Accordion title="How do I switch to Recovery CLI mode?">
+    Recovery CLI is a simplified readline-based fallback that does not use the Ink TUI. Use it when the full TUI fails to start or behaves unexpectedly.
+
+    **macOS / Linux**:
+    ```bash
+    CLAUDE_CODE_FORCE_RECOVERY_CLI=1 ./bin/claude-haha
+    ```
+
+    **Windows (PowerShell / cmd)**:
+    ```powershell
+    bun --env-file=.env ./src/localRecoveryCli.ts
+    ```
+  </Accordion>
+
+  <Accordion title="The TUI doesn't start or hangs immediately on startup">
+    Several issues in the original leaked source could cause this. This repository fixes all known startup blockers, but check the following:
+
+    1. **Bun version too old** — run `bun upgrade` to get the latest version.
+    2. **Dependencies not installed** — run `bun install` in the project root.
+    3. **Missing `.env` file** — copy the example: `cp .env.example .env` and fill in your API credentials.
+    4. **`ANTHROPIC_BASE_URL` misconfigured** — ensure it points to a valid Anthropic-compatible endpoint (see the first FAQ entry above).
+
+    If the TUI still hangs, fall back to Recovery CLI mode while investigating:
+    ```bash
+    CLAUDE_CODE_FORCE_RECOVERY_CLI=1 ./bin/claude-haha
+    ```
+  </Accordion>
+
+  <Accordion title="The Enter key does nothing in the TUI">
+    **Cause**: The `modifiers-napi` native package was missing from the original leaked source. When `isModifierPressed()` threw an exception, it interrupted `handleEnter` before `onSubmit` could run — meaning key presses were silently swallowed.
+
+    **Fix**: This repository adds try/catch fault tolerance around the native call so that `handleEnter` completes normally even when the native package is absent. If you are running an unpatched copy of the source, apply the same try/catch fix in the `handleEnter` function.
+  </Accordion>
+
+  <Accordion title="Windows-specific issues">
+    On Windows the `bin/claude-haha` bash script cannot run directly in cmd or PowerShell. Call Bun directly instead:
+
+    ```powershell
+    # Interactive TUI
+    bun --env-file=.env ./src/entrypoints/cli.tsx
+
+    # Headless mode
+    bun --env-file=.env ./src/entrypoints/cli.tsx -p "your prompt here"
+
+    # Recovery CLI
+    bun --env-file=.env ./src/localRecoveryCli.ts
+    ```
+
+    Also ensure [Git for Windows](https://git-scm.com/download/win) is installed. The project's internal shell execution (tool calls that run Bash commands) depends on Git Bash being available on the PATH.
+
+    See the [Windows Setup](/troubleshooting/windows) page for full details.
+  </Accordion>
+
+</AccordionGroup>

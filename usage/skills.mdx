@@ -1,0 +1,142 @@
+---
+title: "Skills"
+description: "Using and managing Claude Code skills"
+---
+
+Skills are reusable prompt programs that extend Claude's behavior with domain-specific workflows. Each skill is a Markdown file with optional YAML frontmatter that defines what the skill does, which tools it is allowed to use, and under what conditions it activates.
+
+Skills appear in the command picker alongside built-in slash commands and can be invoked by typing `/skill-name` in the TUI.
+
+## Bundled skills
+
+The following skills ship with Claude Code Haha and are registered at startup via `src/skills/bundled/index.ts`. They are always available without any configuration:
+
+| Skill | Description |
+|-------|-------------|
+| `update-config` | Edit settings files with schema-aware guidance — knows the full structure of `settings.json` and all valid fields |
+| `keybindings` | View, explain, and customize TUI keyboard shortcuts, including reserved and non-rebindable keys |
+| `debug` | Enable debug logging for the session and diagnose issues by reading the session log |
+| `lorem-ipsum` | Generate placeholder text for UI mockups and design prototypes |
+| `skillify` | Capture the current session's workflow as a reusable skill file |
+| `remember` | Review auto-memory entries and propose where to migrate them (CLAUDE.md, CLAUDE.local.md, or team memory) |
+| `simplify` | Run a parallel three-agent review of changed files for code reuse, quality, and efficiency |
+| `batch` | Orchestrate a large parallelizable change across the codebase by spawning multiple worker agents |
+| `stuck` | Diagnose frozen or slow Claude Code sessions by inspecting process state |
+| `verify` | Verify a code change does what it should by running the app and checking the result |
+
+<Note>
+Some bundled skills (such as `verify` and `remember`) are gated on `USER_TYPE === 'ant'` and will not register in a standard local setup. The skills that matter for general use — `simplify`, `batch`, `debug`, `update-config`, `keybindings`, `skillify`, `stuck`, `lorem-ipsum` — are available to all users.
+</Note>
+
+## Using skills
+
+### From the TUI
+
+Type `/` to open the command picker. Skills appear alongside slash commands. Select a skill to invoke it, or type the skill name directly:
+
+```
+/simplify
+/debug connection timeout in MCP client
+/batch refactor all API handlers to use the new error type
+```
+
+Some skills accept an argument after the name (shown as the `argument-hint` in the picker). For example, `/debug [issue description]` passes your description as context to the debug skill.
+
+### Via the /skills command
+
+Type `/skills` to open the skills management interface. From there you can:
+
+- List all available skills (bundled, user, and project)
+- View a skill's description, allowed tools, and source file
+- Reload skills after editing a file on disk
+
+## Custom skills
+
+You can add your own skills without modifying any source code.
+
+### File structure
+
+Skills live in `SKILL.md` files inside named directories. The directory name becomes the skill's command name:
+
+```
+~/.claude/skills/
+└── my-workflow/
+    └── SKILL.md
+
+.claude/skills/
+└── deploy-check/
+    └── SKILL.md
+```
+
+### SKILL.md format
+
+Each `SKILL.md` is a Markdown file with optional YAML frontmatter:
+
+```markdown
+---
+description: Run the full deploy checklist before pushing
+argument-hint: "[branch name]"
+allowed-tools: ["Bash", "Read"]
+when_to_use: When the user is about to deploy or push to production
+---
+
+# Deploy check
+
+Run the following checks before the deploy:
+
+1. Run `bun test` and confirm all tests pass.
+2. Check `git diff main` for any unintended changes.
+3. Verify environment variables in `.env.example` are documented.
+4. Confirm the version bump in `package.json` if needed.
+```
+
+### Frontmatter fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `description` | string | Shown in the command picker |
+| `argument-hint` | string | Hint text shown after the command name |
+| `allowed-tools` | array | Tools the skill is permitted to invoke (e.g. `["Bash", "Read", "Edit"]`) |
+| `when_to_use` | string | Natural language hint for when the model should auto-invoke the skill |
+| `model` | string | Override the model for this skill |
+| `user-invocable` | boolean | Set to `false` to hide from the command picker (model-only) |
+| `context` | `fork` | Run the skill in a forked context instead of inline |
+| `effort` | string or int | Effort level hint for this skill |
+
+## Skill discovery
+
+Skills are loaded from the following locations at startup, in priority order:
+
+<Steps>
+  <Step title="Managed skills">
+    Skills in the policy-managed directory (enterprise deployments only). Path: `<managed-path>/.claude/skills/`
+  </Step>
+  <Step title="User skills">
+    Skills in `~/.claude/skills/`. Available across all projects for the current user.
+  </Step>
+  <Step title="Project skills">
+    Skills in `.claude/skills/` relative to the current working directory. Committed to the repo and shared with the team.
+  </Step>
+  <Step title="Additional directories">
+    Skills in `.claude/skills/` inside any directories added with `--add-dir`. Useful for monorepos.
+  </Step>
+  <Step title="Legacy commands directory">
+    Skills in `.claude/commands/` are also loaded for backwards compatibility.
+  </Step>
+</Steps>
+
+When the same skill name appears in multiple locations, the more specific scope wins (project overrides user, user overrides managed).
+
+## Dynamic skill discovery
+
+Skills placed in subdirectories of the project are discovered lazily as you work. When Claude reads or edits a file inside a subdirectory that contains a `.claude/skills/` folder, those skills are loaded automatically and added to the available set for the rest of the session.
+
+This means a large monorepo can have skills scoped to individual packages, and they activate only when you are working in that part of the codebase.
+
+## MCP skills
+
+MCP servers can also expose skills. When a connected MCP server advertises prompt resources, Claude Code Haha imports them as skills and makes them available in the command picker. These appear with their source identified as `mcp` in the `/skills` listing.
+
+<Tip>
+Use the `skillify` bundled skill (`/skillify`) to automatically convert the current session's workflow into a reusable `SKILL.md` file. It analyzes your conversation history and generates a structured skill prompt you can save and reuse.
+</Tip>

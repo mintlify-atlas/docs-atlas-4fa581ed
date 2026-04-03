@@ -1,0 +1,115 @@
+---
+title: "Headless Mode"
+description: "Run Claude Code Haha without the TUI for scripts and CI"
+---
+
+Headless mode lets you send a single prompt and print the response to stdout, with no interactive interface. It is designed for shell scripts, CI pipelines, and batch processing where you need the model's output as plain text.
+
+Headless mode is activated with the `--print` flag (short form `-p`).
+
+## Basic usage
+
+<Tabs>
+  <Tab title="macOS / Linux">
+    ```bash
+    ./bin/claude-haha -p "your prompt here"
+    ```
+  </Tab>
+  <Tab title="Windows (PowerShell / cmd)">
+    ```powershell
+    bun --env-file=.env ./src/entrypoints/cli.tsx -p "your prompt here"
+    ```
+  </Tab>
+</Tabs>
+
+The command exits with code `0` on success and prints the assistant's response to stdout. Errors go to stderr.
+
+## Pipe input
+
+You can pipe text into the process. When stdin is a pipe and `-p` is passed without a positional prompt, the piped content is used as the prompt:
+
+```bash
+echo "explain this function" | ./bin/claude-haha -p
+```
+
+```bash
+cat src/utils/format.ts | ./bin/claude-haha -p "summarize what this file does"
+```
+
+```bash
+git diff HEAD~1 | ./bin/claude-haha -p "write a commit message for these changes"
+```
+
+## Use cases
+
+<CardGroup cols={2}>
+  <Card title="CI/CD automation" icon="circle-check">
+    Run code review, security checks, or changelog generation as part of your pipeline without a terminal.
+  </Card>
+  <Card title="Shell scripts" icon="terminal">
+    Wrap headless calls in bash functions to create reusable AI-powered helpers for your workflow.
+  </Card>
+  <Card title="Batch processing" icon="layer-group">
+    Loop over files or diffs and process each one with a consistent prompt.
+  </Card>
+  <Card title="Output capture" icon="file-export">
+    Redirect stdout to a file or pipe into other tools for post-processing.
+  </Card>
+</CardGroup>
+
+## Examples
+
+**Generate a commit message from the current diff:**
+
+```bash
+git diff --cached | ./bin/claude-haha -p "write a short git commit message for these changes"
+```
+
+**Review a file for security issues:**
+
+```bash
+./bin/claude-haha -p "review this file for security vulnerabilities: $(cat src/services/auth.ts)"
+```
+
+**Batch-process multiple files:**
+
+```bash
+for f in src/tools/*.ts; do
+  echo "=== $f ===" 
+  ./bin/claude-haha -p "summarize what this module does in one sentence: $(cat "$f")"
+done
+```
+
+**Save output to a file:**
+
+```bash
+./bin/claude-haha -p "generate release notes for version 2.0" > RELEASE_NOTES.md
+```
+
+**Use in a CI step (GitHub Actions example):**
+
+```yaml
+- name: AI code review
+  run: |
+    git diff origin/main...HEAD | \
+      ./bin/claude-haha -p "review this diff for bugs and suggest improvements"
+```
+
+## Combining with shell tools
+
+Headless mode output is plain text, so it composes naturally with standard Unix tools:
+
+```bash
+# Count words in the response
+./bin/claude-haha -p "list 10 ideas for..." | wc -w
+
+# Filter for lines matching a pattern
+./bin/claude-haha -p "list all TODO items in this file: $(cat app.ts)" | grep "urgent"
+
+# Pass the output to another command
+./bin/claude-haha -p "convert this JSON to YAML: $(cat config.json)" | yq eval
+```
+
+<Info>
+The `--print` flag is also supported in the Recovery CLI (`src/localRecoveryCli.ts`). If you force recovery mode with `CLAUDE_CODE_FORCE_RECOVERY_CLI=1`, headless mode still works identically.
+</Info>

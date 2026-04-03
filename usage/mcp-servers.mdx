@@ -1,0 +1,181 @@
+---
+title: "MCP Servers"
+description: "Extend Claude Code Haha with Model Context Protocol servers"
+---
+
+The Model Context Protocol (MCP) is an open standard that lets Claude connect to external tools, data sources, and services. MCP servers expose tools and resources that Claude can invoke during a conversation — giving the model the ability to query databases, call APIs, read files from remote systems, and more, all through a defined protocol.
+
+Claude Code Haha includes full MCP client support inherited from the upstream source. The MCP layer lives in `src/services/mcp/`.
+
+## Supported server types
+
+| Type | Transport | When to use |
+|------|-----------|-------------|
+| `stdio` | Standard input/output | Local processes (most common) |
+| `sse` | HTTP Server-Sent Events | Remote or hosted servers |
+| `http` | Streamable HTTP | Remote servers with HTTP transport |
+| `ws` | WebSocket | Real-time bidirectional servers |
+| `sdk` | In-process SDK | Programmatically registered servers |
+
+## Adding an MCP server
+
+### Via settings.json
+
+Add servers to `~/.claude/settings.json` (global) or `.claude/settings.json` (project-scoped):
+
+<CodeGroup>
+
+```json stdio server (settings.json)
+{
+  "mcpServers": {
+    "filesystem": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/user/projects"],
+      "env": {}
+    }
+  }
+}
+```
+
+```json SSE server (settings.json)
+{
+  "mcpServers": {
+    "my-api-server": {
+      "type": "sse",
+      "url": "https://my-mcp-server.example.com/sse",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+```json HTTP server (settings.json)
+{
+  "mcpServers": {
+    "data-service": {
+      "type": "http",
+      "url": "https://my-mcp-server.example.com/mcp"
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+### Via the /mcp command
+
+Inside the TUI, type `/mcp` to open the MCP management interface. From there you can:
+
+- List all currently connected servers and their status
+- Add a new server by entering its configuration interactively
+- Remove an existing server
+- View the tools and resources exposed by a connected server
+
+### Via .mcp.json
+
+MCP configuration can also live in a `.mcp.json` file in the project root. This is written and managed by the `/mcp` command when you add servers interactively:
+
+```json
+{
+  "mcpServers": {
+    "my-server": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./my-mcp-server/index.js"]
+    }
+  }
+}
+```
+
+You can also pass external MCP config files at startup with the `--mcp-config` flag:
+
+```bash
+./bin/claude-haha --mcp-config /path/to/mcp-config.json
+```
+
+## Configuration scopes
+
+MCP servers can be configured at three scopes, loaded in priority order:
+
+| Scope | File | Applies to |
+|-------|------|------------|
+| User (global) | `~/.claude/settings.json` | All projects |
+| Project | `.claude/settings.json` | This repository (committed to git) |
+| Project local | `.claude/settings.local.json` | This repository (gitignored, personal overrides) |
+| Project MCP | `.mcp.json` | MCP servers for this project (managed by `/mcp` command) |
+
+Servers from all scopes are merged. If the same server name appears in multiple scopes, the more specific scope wins.
+
+## Environment variable expansion
+
+You can reference environment variables in server configurations using `${VAR_NAME}` syntax:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+Variables are expanded from the current process environment at connection time.
+
+## OAuth authentication
+
+For servers that require OAuth, specify the `oauth` block in your server config:
+
+```json
+{
+  "mcpServers": {
+    "my-oauth-server": {
+      "type": "sse",
+      "url": "https://my-server.example.com/sse",
+      "oauth": {
+        "clientId": "YOUR_CLIENT_ID",
+        "callbackPort": 8765,
+        "authServerMetadataUrl": "https://auth.example.com/.well-known/openid-configuration"
+      }
+    }
+  }
+}
+```
+
+## MCP tools and resources
+
+Once a server is connected, its capabilities are available to Claude automatically:
+
+- **Tools** — callable functions the model can invoke (appear alongside built-in tools like Bash and Edit)
+- **Resources** — data sources the model can read (files, database records, API responses)
+
+Claude decides when to use MCP tools based on the conversation context. You can also explicitly ask Claude to use a specific tool or server.
+
+## Troubleshooting MCP connections
+
+<AccordionGroup>
+  <Accordion title="Server fails to start">
+    Check that the `command` and `args` are correct and that the server binary is installed. For `npx`-based servers, ensure Node.js and npm are on your `PATH`. Run the command manually in a terminal to see any error output.
+  </Accordion>
+  <Accordion title="Server connects but tools are missing">
+    The server may not be advertising those tools for your current directory or permissions. Check the server's own documentation for permission or scope requirements. Use `/mcp` in the TUI to inspect which tools the server has registered.
+  </Accordion>
+  <Accordion title="Authentication errors with SSE or HTTP servers">
+    Verify the `headers` or `oauth` configuration. For Bearer token auth, confirm the token is current and has the required scopes. Environment variable references like `${TOKEN}` must be exported before starting Claude Code Haha.
+  </Accordion>
+  <Accordion title="Connection drops during a session">
+    Stdio servers terminate when the child process exits. If the server crashes, Claude will report the tool as unavailable. Restart the TUI or run `/mcp` to reconnect. For remote servers, check network connectivity and server logs.
+  </Accordion>
+</AccordionGroup>
+
+<Info>
+The MCP connection manager (`src/services/mcp/MCPConnectionManager.tsx`) handles reconnection logic and surfaces connection status in the TUI status line.
+</Info>
